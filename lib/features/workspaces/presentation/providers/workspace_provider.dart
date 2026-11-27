@@ -40,7 +40,7 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
       );
       final data = response.data['data'] as List<dynamic>? ?? [];
 
-      final List<Workspace> workspaces = [];
+      final workspaceRequests = <Future<Workspace>>[];
       for (var item in data) {
         if (item is Map<String, dynamic>) {
           final rawId = item['id'];
@@ -57,16 +57,10 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
             );
             continue;
           }
-          workspaces.add(
-            Workspace(
-              id: id,
-              name: item['name'] as String? ?? 'Workspace',
-              avatar: item['logo_url'] as String? ?? '',
-              membersCount: (item['Users'] as List<dynamic>?)?.length ?? 0,
-            ),
-          );
+          workspaceRequests.add(_createWorkspace(api, item, id));
         }
       }
+      final workspaces = await Future.wait(workspaceRequests);
 
       // Keep the current selection if it's still in the list (e.g. an org
       // created while this request was in flight).
@@ -96,6 +90,43 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
         errorMessage: loadErrorMessage,
       );
     }
+  }
+
+  Future<Workspace> _createWorkspace(
+    ApiBaseService api,
+    Map<String, dynamic> item,
+    String id,
+  ) async {
+    return Workspace(
+      id: id,
+      name: item['name'] as String? ?? 'Workspace',
+      avatar: item['logo_url'] as String? ?? '',
+      membersCount: await _fetchMemberCount(api, id),
+    );
+  }
+
+  Future<int> _fetchMemberCount(ApiBaseService api, String orgId) async {
+    final response = await api.get<Map<String, dynamic>>(
+      path: '/organisations/$orgId/users',
+      queryParameters: const {'page': 1, 'limit': 1},
+    );
+    var pagination = response.data['pagination'];
+    if (pagination is List) {
+      pagination = pagination.isEmpty ? null : pagination.first;
+    }
+    if (pagination is! Map) {
+      throw const FormatException(
+        'Member list response is missing pagination data',
+      );
+    }
+
+    final count = int.tryParse(pagination['total_items']?.toString() ?? '');
+    if (count == null || count < 0) {
+      throw const FormatException(
+        'Member list response has an invalid total item count',
+      );
+    }
+    return count;
   }
 
   // Demo organisations, only used when the app runs with USE_MOCK_DATA.
