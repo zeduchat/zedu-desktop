@@ -230,7 +230,7 @@ void main() {
             ),
           ).thenAnswer(
             (_) async => ApiResponseModel<Map<String, dynamic>>(
-              data: {'data': LoginResponseModel.mockLoginResponse},
+              data: {'data': mockLoginResponse},
               statusCode: 200,
             ),
           );
