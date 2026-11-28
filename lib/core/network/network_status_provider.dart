@@ -17,6 +17,9 @@ final reachabilityCheckerProvider = Provider<ReachabilityChecker>((ref) {
 class NetworkStatusNotifier extends Notifier<NetworkStatus> {
   Timer? _checkTimer;
 
+  /// Counts reachability checks, so only the latest one sets the status.
+  int _checkGeneration = 0;
+
   /// A plain client with short timeouts, so the check sends no session token
   /// and an unreachable host is reported quickly.
   static final Dio _reachabilityClient = Dio(
@@ -73,12 +76,14 @@ class NetworkStatusNotifier extends Notifier<NetworkStatus> {
   }
 
   Future<void> _checkReachability(ReachabilityChecker checker) async {
+    final generation = ++_checkGeneration;
+    bool isLatest() => ref.mounted && generation == _checkGeneration;
     try {
       final isOnline = await checker();
-      if (!ref.mounted) return;
+      if (!isLatest()) return;
       state = isOnline ? NetworkStatus.online : NetworkStatus.offline;
     } catch (_) {
-      if (!ref.mounted) return;
+      if (!isLatest()) return;
       state = NetworkStatus.offline;
     }
   }
