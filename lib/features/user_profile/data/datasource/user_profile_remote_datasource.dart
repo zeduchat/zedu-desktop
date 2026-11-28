@@ -6,6 +6,9 @@ import 'package:zedu/features/features.dart';
 abstract interface class UserProfileRemoteDataSource {
   Future<ProfileAccountModel> getAccount();
   Future<ProfileAccountModel> updateAccount(ProfileAccount account);
+
+  /// Uploads a new profile photo or removes the current one.
+  Future<void> updateAvatar(ProfileAvatarChange change);
   Future<void> deleteAccount();
   Future<NotificationPreferencesModel> getNotificationPreferences({
     required String? orgId,
@@ -16,6 +19,11 @@ abstract interface class UserProfileRemoteDataSource {
   });
   Future<List<SecuritySessionModel>> getSecuritySessions({
     required String userId,
+  });
+  Future<LoginAuditPage> getLoginAudit({
+    required String userId,
+    int page = 1,
+    int limit = 10,
   });
   Future<void> revokeSession({
     required String userId,
@@ -42,7 +50,13 @@ abstract interface class UserProfileRemoteDataSource {
     required String role,
     required String orgId,
   });
-  Future<TeamMemberModel> updateMember(TeamMember member);
+
+  /// Gives [member] the organisation role [roleId] in organisation [orgId].
+  Future<TeamMemberModel> updateMember(
+    TeamMember member, {
+    required String roleId,
+    required String orgId,
+  });
   Future<void> removeMember(String memberId);
   Future<List<RolePermissionModel>> getRolesAndPermissions({String? orgId});
   Future<BillingInfoModel> getBillingInfo();
@@ -105,6 +119,29 @@ class UserProfileRemoteDataSourceImpl implements UserProfileRemoteDataSource {
       data: FormData.fromMap(fields),
     );
     return ProfileAccountModel.fromAccount(account);
+  }
+
+  @override
+  Future<void> updateAvatar(ProfileAvatarChange change) async {
+    if (_config.usesMockData) return;
+    if (change.isRemoval) {
+      await _apiBaseService.delete<Map<String, dynamic>>(
+        path: '/profile/image',
+      );
+      return;
+    }
+    // zedu-be reads the photo from the `avatar_file` part of PATCH /profile
+    // and ignores it unless the part's type is image/png or image/jpeg.
+    await _apiBaseService.patch<Map<String, dynamic>>(
+      path: '/profile',
+      data: FormData.fromMap({
+        'avatar_file': MultipartFile.fromBytes(
+          change.bytes!,
+          filename: change.fileName,
+          contentType: DioMediaType.parse(change.mimeType),
+        ),
+      }),
+    );
   }
 
   @override
@@ -295,6 +332,44 @@ class UserProfileRemoteDataSourceImpl implements UserProfileRemoteDataSource {
         .cast<Map<String, dynamic>>()
         .map(SecuritySessionModel.fromJson)
         .toList();
+  }
+
+  @override
+  Future<LoginAuditPage> getLoginAudit({
+    required String userId,
+    int page = 1,
+    int limit = 10,
+  }) async {
+    if (_config.usesMockData) return const LoginAuditPage.empty();
+    final response = await _apiBaseService.get<Map<String, dynamic>>(
+      path: '/users/$userId/login-audit',
+      queryParameters: {'page': page, 'limit': limit},
+    );
+    final body = response.data;
+    final data = body['data'];
+    final entries = data is List
+        ? data
+              .whereType<Map<dynamic, dynamic>>()
+              .map(
+                (entry) => LoginAuditEntryModel.fromJson(
+                  entry.cast<String, dynamic>(),
+                ),
+              )
+              .toList()
+        : const <LoginAuditEntry>[];
+    final pagination = body['pagination'];
+    int? readInt(String key) {
+      if (pagination is! Map) return null;
+      final value = pagination[key];
+      if (value is num) return value.toInt();
+      return value is String ? int.tryParse(value) : null;
+    }
+
+    return LoginAuditPage(
+      entries: entries,
+      currentPage: readInt('current_page') ?? page,
+      totalPages: readInt('total_pages_count') ?? (entries.isEmpty ? 0 : page),
+    );
   }
 
   @override
@@ -559,25 +634,28 @@ class UserProfileRemoteDataSourceImpl implements UserProfileRemoteDataSource {
   }
 
   @override
-  Future<TeamMemberModel> updateMember(TeamMember member) async {
-    if (_config.usesMockData) {
-      return TeamMemberModel(
-        id: member.id,
-        email: member.email,
-        role: member.role,
-        dateJoined: member.dateJoined,
-        status: member.status,
-        name: member.name,
-        avatarUrl: member.avatarUrl,
-      );
-    }
-    final response = await _apiBaseService.patch<Map<String, dynamic>>(
-      path: '/profile/organization/members/${member.id}',
-      data: {'email': member.email, 'role': member.role},
+  Future<TeamMemberModel> updateMember(
+    TeamMember member, {
+    required String roleId,
+    required String orgId,
+  }) async {
+    final updated = TeamMemberModel(
+      id: member.id,
+      email: member.email,
+      role: member.role,
+      dateJoined: member.dateJoined,
+      status: member.status,
+      name: member.name,
+      avatarUrl: member.avatarUrl,
     );
-    return TeamMemberModel.fromJson(
-      response.data['data'] as Map<String, dynamic>,
+    if (_config.usesMockData) return updated;
+    // zedu-be: PATCH /organisations/:org_id/users/:user_id/role with
+    // UpdateMemberRoleRequest {role_id}. The response carries no member data.
+    await _apiBaseService.patch<Map<String, dynamic>>(
+      path: '/organisations/$orgId/users/${member.id}/role',
+      data: {'role_id': roleId},
     );
+    return updated;
   }
 
   @override
@@ -779,6 +857,6 @@ const _roles = [
 const _billing = {
   'plan': 'Zedu Free',
   'description':
-      'You are enjoying the full Zedu experience with ability to add as many users to your organisation.',
+      'You are enjoying the full Zedu experience with the ability to add as many users to your organisation.',
   'payment_history': <Map<String, dynamic>>[],
 };
