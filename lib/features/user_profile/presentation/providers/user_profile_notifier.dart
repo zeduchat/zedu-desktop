@@ -59,6 +59,11 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
           isSaving: false,
           successMessage: 'Account information saved successfully.',
         );
+        // The rest of the app (sidebar, avatar menu, top bar) shows the
+        // signed-in user from auth, so fetch the saved profile there too.
+        if (ref.exists(authNotifierProvider)) {
+          await ref.read(authNotifierProvider.notifier).refreshCurrentUser();
+        }
       case Failure<ProfileAccount>():
         state = state.copyWith(
           isSaving: false,
@@ -67,37 +72,36 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
     }
   }
 
-  /// Uploads the image at [filePath] as the profile photo, then reloads the
-  /// account so the new photo link is used everywhere.
-  Future<void> uploadAvatar(String filePath) =>
-      _changeAvatar(() => _repository.uploadAvatar(filePath), 'Photo updated.');
-
-  /// Removes the profile photo, then reloads the account.
-  Future<void> removeAvatar() =>
-      _changeAvatar(_repository.removeAvatar, 'Photo removed.');
-
-  Future<void> _changeAvatar(
-    Future<Result<void>> Function() change,
-    String message,
-  ) async {
+  /// Uploads or removes the profile photo, then reloads the account so the
+  /// new photo shows. Returns an error message, or null on success.
+  Future<String?> updateAvatar(ProfileAvatarChange change) async {
     state = state.copyWith(
       isSaving: true,
       clearError: true,
       clearSuccess: true,
     );
-    final result = await change();
-    if (result case Failure<void>(:final error)) {
+    final result = await _repository.updateAvatar(change);
+    if (!ref.mounted) return null;
+    if (result case Failure(:final error)) {
       state = state.copyWith(isSaving: false, error: error.friendlyMessage);
-      return;
+      return error.friendlyMessage;
     }
     final refreshed = await _repository.getAccount();
+    if (!ref.mounted) return null;
+    final current = state.account ?? ProfileAccount.empty();
     state = state.copyWith(
-      account: refreshed is Success<ProfileAccount>
-          ? refreshed.value
-          : state.account,
+      account: switch (refreshed) {
+        Success(:final value) => value,
+        // The photo was saved; without the new link, at least drop the old one.
+        Failure() =>
+          change.isRemoval ? current.copyWith(avatarUrl: '') : current,
+      },
       isSaving: false,
-      successMessage: message,
+      successMessage: change.isRemoval
+          ? 'Profile photo removed.'
+          : 'Profile photo updated.',
     );
+    return null;
   }
 
   /// Keeps only the fields the user edited. Unchanged fields are set to
@@ -163,6 +167,51 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
         // token and return to the login screen instead of staying signed in.
         if (!ref.mounted) return;
         await ref.read(authNotifierProvider.notifier).logout();
+      case Failure<void>():
+        state = state.copyWith(
+          isSaving: false,
+          error: result.error.friendlyMessage,
+        );
+    }
+  }
+
+  /// Signs out the session [sessionId]; on success its row shows as signed
+  /// out.
+  Future<void> revokeSession(String sessionId) async {
+    final userId = ref.exists(authNotifierProvider)
+        ? ref.read(authNotifierProvider).user?.id
+        : null;
+    if (userId == null || userId.isEmpty) return;
+    state = state.copyWith(
+      isSaving: true,
+      clearError: true,
+      clearSuccess: true,
+    );
+    final result = await _repository.revokeSession(
+      userId: userId,
+      sessionId: sessionId,
+    );
+    if (!ref.mounted) return;
+    switch (result) {
+      case Success<void>():
+        state = state.copyWith(
+          isSaving: false,
+          securitySessions: [
+            for (final session in state.securitySessions)
+              if (session.id == sessionId)
+                SecuritySession(
+                  id: session.id,
+                  device: session.device,
+                  location: session.location,
+                  date: session.date,
+                  lastActive: session.lastActive,
+                  status: 'Signed out',
+                )
+              else
+                session,
+          ],
+          successMessage: 'Session signed out.',
+        );
       case Failure<void>():
         state = state.copyWith(
           isSaving: false,
@@ -368,7 +417,7 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
 
       state = state.copyWith(
         isSaving: false,
-        successMessage: 'Successfully signed out of workspace.',
+        successMessage: 'You left the workspace.',
       );
     } catch (e) {
       state = state.copyWith(
@@ -410,7 +459,8 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
   /// Matching order:
   /// 1. exact `id` (selection already carries an id),
   /// 2. case-insensitive `name` (the invite dialog passes a role label),
-  /// 3. the role stored in local state that shares the label.
+  /// 3. in mock mode only, the role stored in local state that shares the
+  ///    label (mock roles have no ids and the mock invite never sends one).
   ///
   /// Returns `null` when nothing matches so callers can surface a visible error
   /// instead of silently assigning an arbitrary role.
@@ -433,8 +483,12 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
       }
     }
 
-    for (final role in state.rolesAndPermissions) {
-      if (role.role.toLowerCase() == lower) return role.role;
+    // Outside mock mode a label is never a role id: sending it as role_id
+    // fails or assigns nothing (Ziki #3056).
+    if (locator<AppConfig>().usesMockData) {
+      for (final role in state.rolesAndPermissions) {
+        if (role.role.toLowerCase() == lower) return role.role;
+      }
     }
 
     return null;
@@ -686,13 +740,45 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
       clearError: true,
       clearSuccess: true,
     );
-    final result = await _repository.updateMember(member);
+    var orgId = ref.read(workspaceProvider).selectedWorkspace?.id;
+    if (locator<AppConfig>().usesMockData &&
+        (orgId == null || orgId.length < 36)) {
+      orgId = '019700db-4e22-7f90-a20e-f9116291ef24';
+    }
+    if (orgId == null) {
+      state = state.copyWith(
+        isSaving: false,
+        error: 'No active workspace selected to update members.',
+      );
+      return;
+    }
+
+    // `member.role` is the role name picked in the dialog; the backend needs
+    // the role id, resolved the same way as for invites.
+    final roleName = member.role.trim();
+    final roles = await _fetchOrganisationRoles(orgId);
+    final roleId = _resolveRoleId(roles, roleName);
+    if (roleId == null) {
+      state = state.copyWith(
+        isSaving: false,
+        error:
+            'Could not assign the selected role. Refresh roles and try again.',
+      );
+      return;
+    }
+
+    final result = await _repository.updateMember(
+      member,
+      roleId: roleId,
+      orgId: orgId,
+    );
     switch (result) {
       case Success<TeamMember>():
+        final updated = result.value.copyWith(role: roleName);
         state = state.copyWith(
           teamMembers: [
             for (final current in state.teamMembers)
-              current.id == result.value.id ? result.value : current,
+              current.id == updated.id ? updated : current,
           ],
           isSaving: false,
           successMessage: 'Team member updated successfully.',
@@ -843,6 +929,11 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
       securitySessions: _valueOrNull(securityResult) ?? const [],
       organization: organization,
       teamMembers: loadedTeamMembers,
+      teamMembersError: switch (teamResult) {
+        Failure<List<TeamMember>>() => teamResult.error.friendlyMessage,
+        Success<List<TeamMember>>() => null,
+      },
+      clearTeamMembersError: teamResult is Success<List<TeamMember>>,
       rolesAndPermissions: _valueOrNull(rolesResult) ?? const [],
       billing: _valueOrNull(billingResult),
       isLoading: false,

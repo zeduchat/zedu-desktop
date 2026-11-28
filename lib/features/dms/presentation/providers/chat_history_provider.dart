@@ -225,6 +225,14 @@ class ChatHistoryNotifier extends ChangeNotifier {
         _seenIds.add(id);
         hadNew = true;
 
+        // Keep the conversation list's order in step with what arrived. The
+        // list is only touched when it is loaded, never started from here.
+        if (ref.exists(dmListProvider)) {
+          ref
+              .read(dmListProvider.notifier)
+              .recordIncomingMessage(channelId, msg);
+        }
+
         // Only notify for messages from other users.
         if (!isMyMessage(msg)) {
           final senderName =
@@ -430,26 +438,22 @@ class ChatHistoryNotifier extends ChangeNotifier {
       );
       if (_isDisposed) return;
 
-      // A message that arrived since the list was loaded pushes everything
-      // down, so the next page can start with a message already shown. Only
-      // the ones not shown yet are added.
-      final shownIds = <String>{
+      // A message that arrived since page 1 loaded shifts the page
+      // boundaries, so this page can repeat messages already loaded. Skip any
+      // id that is already in the list or repeats within the page.
+      final loadedIds = <String>{
         for (final m in messages) ...[
           if (m['id'] != null) m['id'].toString(),
           if (m['thread_id'] != null) m['thread_id'].toString(),
         ],
       };
-      final older = newMessages
-          .where(
-            (m) =>
-                !_isDeleted(m) &&
-                !_isCleared(m) &&
-                !shownIds.contains(m['id']?.toString()),
-          )
-          .toList();
-      for (final m in older) {
+      final older = <Map<String, dynamic>>[];
+      for (final m in newMessages) {
+        if (_isDeleted(m) || _isCleared(m)) continue;
         final id = m['id']?.toString();
+        if (id != null && !loadedIds.add(id)) continue;
         if (id != null) _seenIds.add(id);
+        older.add(m);
       }
       messages = [...messages, ...older];
       // Pages run newest first, so once a cleared message shows up every
@@ -514,6 +518,47 @@ class ChatHistoryNotifier extends ChangeNotifier {
       if (_isDisposed || page == before) return false;
     }
     return !_isDisposed && isLoaded();
+  }
+
+  /// Loads older pages until a message sent at or before [lastReadAt] is
+  /// loaded, then returns the id of the oldest message someone else sent after
+  /// it: the first unread one. Returns null when there is none, when a page
+  /// fails, or once this notifier is disposed. Stops after [maxPages] pages.
+  Future<String?> loadUntilFirstUnread(
+    DateTime lastReadAt, {
+    int maxPages = 50,
+  }) async {
+    DateTime? sentAt(Map<String, dynamic> message) =>
+        DateTime.tryParse(message['created_at']?.toString() ?? '');
+    bool reachedRead() => messages.any((message) {
+      final time = sentAt(message);
+      return time != null && !time.isAfter(lastReadAt);
+    });
+
+    for (var i = 0; i < maxPages && !reachedRead() && hasMore; i++) {
+      while (isLoading) {
+        if (_isDisposed) return null;
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      if (_isDisposed || !hasMore) break;
+      final before = page;
+      await loadMore();
+      if (_isDisposed || page == before) return null;
+    }
+    if (_isDisposed) return null;
+
+    String? firstUnreadId;
+    DateTime? firstUnreadAt;
+    for (final message in messages) {
+      final time = sentAt(message);
+      if (time == null || !time.isAfter(lastReadAt)) continue;
+      if (isMyMessage(message) || message['status'] != null) continue;
+      if (firstUnreadAt == null || time.isBefore(firstUnreadAt)) {
+        firstUnreadAt = time;
+        firstUnreadId = message['id']?.toString();
+      }
+    }
+    return firstUnreadId;
   }
 
   // What each message was sent with, so a retry sends it the same way.
@@ -878,6 +923,15 @@ class ChatHistoryNotifier extends ChangeNotifier {
         content: newContent,
         threadId: threadId,
       );
+      if (_isDisposed) return true;
+      // Shows "(edited)" without waiting for the next refresh.
+      messages = messages.map((m) {
+        if (m['id'] == messageId && m['content'] == newContent) {
+          return Map<String, dynamic>.from(m)..['edited'] = true;
+        }
+        return m;
+      }).toList();
+      notifyListeners();
       return true;
     } catch (e, st) {
       AppLogger.e(

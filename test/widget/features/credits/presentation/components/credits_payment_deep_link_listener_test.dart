@@ -48,18 +48,6 @@ User _user({String? currentOrg}) => User(
 );
 
 void main() {
-  // The widgets reach the auth and workspace providers, which read AppConfig.
-  setUp(() {
-    if (locator.isRegistered<AppConfig>()) locator.unregister<AppConfig>();
-    locator.registerSingleton<AppConfig>(
-      const AppConfig(apiBaseUrl: 'http://test', usesMockData: false),
-    );
-  });
-
-  tearDown(() {
-    if (locator.isRegistered<AppConfig>()) locator.unregister<AppConfig>();
-  });
-
   group('CreditsPaymentDeepLinkListener', () {
     late MockAppLinks mockAppLinks;
     late StreamController<Uri> linkController;
@@ -67,6 +55,13 @@ void main() {
     setUp(() {
       mockAppLinks = MockAppLinks();
       linkController = StreamController<Uri>.broadcast();
+      locator.registerSingleton<AppConfig>(
+        const AppConfig(
+          apiBaseUrl: 'https://api.zedu.chat/api/v1/',
+          usesMockData: false,
+          webAppUrl: 'https://zedu.chat',
+        ),
+      );
       when(
         () => mockAppLinks.uriLinkStream,
       ).thenAnswer((_) => linkController.stream);
@@ -74,6 +69,7 @@ void main() {
 
     tearDown(() async {
       await linkController.close();
+      await locator.unregister<AppConfig>();
     });
 
     Future<void> pumpPaymentLink(

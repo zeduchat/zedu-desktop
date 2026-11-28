@@ -78,8 +78,22 @@ class _HomeViewState extends ConsumerState<HomeView> {
                                   visible: sidebarType != HomeSidebarType.buzz,
                                   maintainState: true,
                                   child: sidebarVisible
-                                      ? const ResizableSidebar(
-                                          child: _MainSidebarSwitcher(),
+                                      ? ResizableSidebar(
+                                          // Read, not watched: the sidebar
+                                          // owns its width while mounted and
+                                          // reports each drag back, so a
+                                          // remount (after Settings, say)
+                                          // restores it.
+                                          initialWidth:
+                                              ref.read(sidebarWidthProvider) ??
+                                              ResizableSidebar
+                                                  .defaultInitialWidth,
+                                          onWidthChanged: ref
+                                              .read(
+                                                sidebarWidthProvider.notifier,
+                                              )
+                                              .setWidth,
+                                          child: const _MainSidebarSwitcher(),
                                         )
                                       : const SizedBox(width: 0),
                                 ),
@@ -274,11 +288,18 @@ class _ChatAreaSwitcher extends ConsumerWidget {
   }
 }
 
-class _MainSidebar extends ConsumerWidget {
+class _MainSidebar extends ConsumerStatefulWidget {
   const _MainSidebar();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MainSidebar> createState() => _MainSidebarState();
+}
+
+class _MainSidebarState extends ConsumerState<_MainSidebar> {
+  bool _channelsExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
 
     return Container(
@@ -293,32 +314,46 @@ class _MainSidebar extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.arrow_drop_down,
-                          color: colors.onPrimary,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            'Channels',
-                            style: TextStyle(
+                  // Tapping the heading collapses or expands the section.
+                  Semantics(
+                    button: true,
+                    expanded: _channelsExpanded,
+                    child: InkWell(
+                      onTap: () => setState(
+                        () => _channelsExpanded = !_channelsExpanded,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 8, 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _channelsExpanded
+                                  ? Icons.arrow_drop_down
+                                  : Icons.arrow_right,
                               color: colors.onPrimary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
+                              size: 20,
                             ),
-                          ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'Channels',
+                                style: TextStyle(
+                                  color: colors.onPrimary,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15,
+                                ),
+                              ),
+                            ),
+                            const _ChannelsMenu(),
+                          ],
                         ),
-                        const _ChannelsMenu(),
-                      ],
+                      ),
                     ),
                   ),
-                  const SidebarChannelList(),
-                  const _AddChannelButton(),
+                  if (_channelsExpanded) ...[
+                    const SidebarChannelList(),
+                    const _AddChannelButton(),
+                  ],
                   const SidebarDmSection(),
                   const SizedBox(height: 20),
                   Padding(
