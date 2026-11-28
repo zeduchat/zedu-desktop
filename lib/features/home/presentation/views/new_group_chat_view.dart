@@ -119,12 +119,20 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
   }
 
   Future<void> _handleCreate() async {
-    if (_selectedMembers.length < 2) return;
+    if (_selectedMembers.isEmpty) return;
+    if (_selectedMembers.length == 1) {
+      await _openDirectMessage(_selectedMembers.single);
+      return;
+    }
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    // createGroupDm adds a brand-new group to the list before returning it, so
+    // whether the group already existed has to be read before the call.
+    final existingGroupIds = ref.read(groupDmProvider).map((g) => g.id).toSet();
 
     final result = await ref
         .read(groupDmProvider.notifier)
@@ -139,15 +147,8 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     switch (result) {
       case Success<GroupDM>():
         final newGroup = result.value;
-        // Check if this was a duplicate group that already existed
-        final selectedIds = _selectedMembers.map((m) => m.id).toSet();
-        final groupIds = newGroup.members.map((m) => m.id).toSet();
-        final isDuplicate =
-            groupIds.length == selectedIds.length &&
-            groupIds.containsAll(selectedIds);
 
-        if (isDuplicate &&
-            ref.read(groupDmProvider).any((g) => g.id == newGroup.id)) {
+        if (existingGroupIds.contains(newGroup.id)) {
           // If the group DM was already in the sidebar list, we show a SnackBar and open it
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -187,6 +188,34 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
           _errorMessage = result.error.friendlyMessage;
         });
     }
+  }
+
+  /// One recipient is a 1:1 DM, opened the same way as from People.
+  /// Selecting it in the DMs tab closes this page.
+  Future<void> _openDirectMessage(TeamMember member) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    final opened = await ref
+        .read(peopleActionsProvider.notifier)
+        .openChat(
+          OrgMember(
+            id: member.id,
+            name: member.name?.trim() ?? '',
+            email: member.email,
+            avatarUrl: member.avatarUrl ?? '',
+          ),
+        );
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (!opened) {
+        _errorMessage = "Couldn't open chat. Please try again.";
+      }
+    });
   }
 
   @override
@@ -329,7 +358,9 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
                     CircularProgressIndicator(color: colors.primary),
                     const SizedBox(height: 16),
                     Text(
-                      'Creating private group conversation...',
+                      _selectedMembers.length == 1
+                          ? 'Opening conversation...'
+                          : 'Creating private group conversation...',
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontWeight: FontWeight.bold,
@@ -654,7 +685,7 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
           ),
           const SizedBox(width: 12),
           ElevatedButton(
-            onPressed: _selectedMembers.length >= 2 ? _handleCreate : null,
+            onPressed: _selectedMembers.isNotEmpty ? _handleCreate : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: Colors.white,
@@ -674,23 +705,26 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
 
   Widget _buildValidationHelper(AppPalette colors) {
     final count = _selectedMembers.length;
-    final isReady = count >= 2;
-
     final IconData icon;
     final Color color;
     final String text;
 
-    if (isReady) {
+    if (count >= 2) {
       icon = Icons.check_circle;
       color = colors.success;
       text = 'Ready to create conversation! (Selected: $count members)';
+    } else if (count == 1) {
+      icon = Icons.check_circle;
+      color = colors.success;
+      text =
+          'Ready to message ${_getMemberDisplayName(_selectedMembers.first)}. '
+          'Add more people to start a group DM.';
     } else {
       icon = Icons.info_outline;
       color = (_touched || _errorMessage != null)
           ? colors.error
           : colors.textSecondary;
-      text =
-          'Select at least 2 members to start a group DM (Selected: $count/2)';
+      text = 'Select a person to message, or 2 or more for a group DM';
     }
 
     return Row(
