@@ -63,8 +63,17 @@ class _HomeViewState extends ConsumerState<HomeView> {
                           HomeSidebarType.buzz,
                       maintainState: true,
                       child: sidebarVisible
-                          ? const ResizableSidebar(
-                              child: _MainSidebarSwitcher(),
+                          ? ResizableSidebar(
+                              // Read, not watched: the sidebar owns its width
+                              // while mounted and reports each drag back, so
+                              // a remount (after Settings, say) restores it.
+                              initialWidth:
+                                  ref.read(sidebarWidthProvider) ??
+                                  ResizableSidebar.defaultInitialWidth,
+                              onWidthChanged: ref
+                                  .read(sidebarWidthProvider.notifier)
+                                  .setWidth,
+                              child: const _MainSidebarSwitcher(),
                             )
                           : const SizedBox(width: 0),
                     ),
@@ -240,11 +249,18 @@ class _ChatAreaSwitcher extends ConsumerWidget {
   }
 }
 
-class _MainSidebar extends ConsumerWidget {
+class _MainSidebar extends ConsumerStatefulWidget {
   const _MainSidebar();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_MainSidebar> createState() => _MainSidebarState();
+}
+
+class _MainSidebarState extends ConsumerState<_MainSidebar> {
+  bool _channelsExpanded = true;
+
+  @override
+  Widget build(BuildContext context) {
     final colors = context.colors;
 
     return Container(
@@ -259,75 +275,89 @@ class _MainSidebar extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
-                    child: Row(
-                      children: [
-                        Icon(
-                          Icons.arrow_drop_down,
-                          color: colors.onPrimary,
-                          size: 20,
+                  // Tapping the heading collapses or expands the section.
+                  Semantics(
+                    button: true,
+                    expanded: _channelsExpanded,
+                    child: InkWell(
+                      onTap: () => setState(
+                        () => _channelsExpanded = !_channelsExpanded,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+                        child: Row(
+                          children: [
+                            Icon(
+                              _channelsExpanded
+                                  ? Icons.arrow_drop_down
+                                  : Icons.arrow_right,
+                              color: colors.onPrimary,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Channels',
+                              style: TextStyle(
+                                color: colors.onPrimary,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 15,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Channels',
-                          style: TextStyle(
-                            color: colors.onPrimary,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
                   ),
-                  const SidebarChannelList(),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: Material(
-                      color: colors.onPrimary.withValues(alpha: 0.12),
-                      shape: RoundedRectangleBorder(
-                        side: BorderSide(
-                          color: colors.onPrimary.withValues(alpha: 0.45),
-                        ),
-                        borderRadius: BorderRadius.circular(6),
+                  if (_channelsExpanded) ...[
+                    const SidebarChannelList(),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
                       ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        hoverColor: colors.onPrimary.withValues(alpha: 0.2),
-                        onTap: () => ref
-                            .read(activeChatProvider.notifier)
-                            .selectChannelDirectory(),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
+                      child: Material(
+                        color: colors.onPrimary.withValues(alpha: 0.12),
+                        shape: RoundedRectangleBorder(
+                          side: BorderSide(
+                            color: colors.onPrimary.withValues(alpha: 0.45),
                           ),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  'View all channels',
-                                  style: TextStyle(
-                                    color: colors.onPrimary,
-                                    fontSize: 13,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          hoverColor: colors.onPrimary.withValues(alpha: 0.2),
+                          onTap: () => ref
+                              .read(activeChatProvider.notifier)
+                              .selectChannelDirectory(),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'View all channels',
+                                    style: TextStyle(
+                                      color: colors.onPrimary,
+                                      fontSize: 13,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Icon(
-                                Icons.chevron_right,
-                                color: colors.onPrimary,
-                                size: 16,
-                              ),
-                            ],
+                                Icon(
+                                  Icons.chevron_right,
+                                  color: colors.onPrimary,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const _AddChannelButton(),
+                    const _AddChannelButton(),
+                  ],
                   const SidebarDmSection(),
                   const SizedBox(height: 20),
                   Padding(
