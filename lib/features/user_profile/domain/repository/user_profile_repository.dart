@@ -4,6 +4,7 @@ import 'package:zedu/features/features.dart';
 abstract interface class UserProfileRepository {
   Future<Result<ProfileAccount>> getAccount();
   Future<Result<ProfileAccount>> updateAccount(ProfileAccount account);
+  Future<Result<void>> updateAvatar(ProfileAvatarChange change);
   Future<Result<void>> deleteAccount();
 
   Future<Result<NotificationPreferences>> getNotificationPreferences({
@@ -41,7 +42,11 @@ abstract interface class UserProfileRepository {
     required String role,
     required String orgId,
   });
-  Future<Result<TeamMember>> updateMember(TeamMember member);
+  Future<Result<TeamMember>> updateMember(
+    TeamMember member, {
+    required String roleId,
+    required String orgId,
+  });
   Future<Result<void>> removeMember(String memberId);
   Future<Result<List<RolePermission>>> getRolesAndPermissions({String? orgId});
   Future<Result<BillingInfo>> getBillingInfo();

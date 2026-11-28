@@ -18,6 +18,11 @@ class UserProfileRepositoryImpl implements UserProfileRepository {
   }
 
   @override
+  Future<Result<void>> updateAvatar(ProfileAvatarChange change) {
+    return _guard(() => _remote.updateAvatar(change));
+  }
+
+  @override
   Future<Result<void>> deleteAccount() => _guard(_remote.deleteAccount);
 
   @override
@@ -107,8 +112,14 @@ class UserProfileRepositoryImpl implements UserProfileRepository {
   }
 
   @override
-  Future<Result<TeamMember>> updateMember(TeamMember member) {
-    return _guard(() => _remote.updateMember(member));
+  Future<Result<TeamMember>> updateMember(
+    TeamMember member, {
+    required String roleId,
+    required String orgId,
+  }) {
+    return _guard(
+      () => _remote.updateMember(member, roleId: roleId, orgId: orgId),
+    );
   }
 
   @override
