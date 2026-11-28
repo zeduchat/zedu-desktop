@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zedu/core/core.dart';
 import 'package:zedu/features/features.dart';
 
@@ -8,12 +10,35 @@ class _FakeAuthNotifier extends AuthNotifier {
   AuthState build() => const AuthState(status: AuthStatus.unauthenticated);
 }
 
-class _FakeUserProfileNotifier extends UserProfileNotifier {
-  _FakeUserProfileNotifier(this._state);
-  final UserProfileState _state;
+/// The workspace's members, searched by name or email like the server does.
+class _FakePeopleRepository implements PeopleRepository {
+  _FakePeopleRepository(this._members, {this.hold});
+
+  final List<OrgMember> _members;
+
+  /// When set, requests wait for it.
+  final Completer<void>? hold;
 
   @override
-  UserProfileState build() => _state;
+  Future<Result<MembersPage>> fetchMembers({
+    required String orgId,
+    int page = 1,
+    String search = '',
+  }) async {
+    final held = hold;
+    if (held != null) await held.future;
+    final q = search.toLowerCase();
+    return Success(
+      MembersPage(
+        members: [
+          for (final m in _members)
+            if (m.name.toLowerCase().contains(q) ||
+                m.email.toLowerCase().contains(q))
+              m,
+        ],
+      ),
+    );
+  }
 }
 
 class _FakeChannelNotifier extends ChannelNotifier {
@@ -26,17 +51,13 @@ class _FakeChannelNotifier extends ChannelNotifier {
 
 class _FakeWorkspaceNotifier extends WorkspaceNotifier {
   @override
-  WorkspaceState build() => const WorkspaceState();
+  WorkspaceState build() => const WorkspaceState(
+    selectedWorkspace: Workspace(id: 'org-1', name: 'Workspace A', avatar: ''),
+  );
 }
 
-TeamMember _member(String id, String name) => TeamMember(
-  id: id,
-  email: '${name.toLowerCase()}@zedu.chat',
-  role: 'member',
-  dateJoined: '2026-01-01',
-  status: TeamMemberStatus.active,
-  name: name,
-);
+OrgMember _member(String id, String name) =>
+    OrgMember(id: id, email: '${name.toLowerCase()}@zedu.chat', name: name);
 
 Channel _channel(String id, String name) => Channel(
   id: id,
@@ -48,7 +69,7 @@ Channel _channel(String id, String name) => Channel(
 
 Future<ProviderContainer> _pumpView(
   WidgetTester tester, {
-  List<TeamMember> members = const [],
+  List<OrgMember> members = const [],
   List<Channel> channels = const [],
   bool loading = false,
 }) async {
@@ -58,9 +79,10 @@ Future<ProviderContainer> _pumpView(
 
   final container = ProviderContainer(
     overrides: [
-      userProfileNotifierProvider.overrideWith(
-        () => _FakeUserProfileNotifier(
-          UserProfileState(isLoading: loading, teamMembers: members),
+      peopleRepositoryProvider.overrideWithValue(
+        _FakePeopleRepository(
+          members,
+          hold: loading ? Completer<void>() : null,
         ),
       ),
       channelProvider.overrideWith(() => _FakeChannelNotifier(channels)),
@@ -106,14 +128,17 @@ void main() {
     await _pumpView(tester, members: [alice, bob], channels: [general, design]);
 
     await tester.enterText(find.byType(TextField).first, 'de');
-    await tester.pump();
+    // People are searched on the server once typing pauses.
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
 
     expect(find.text('#design'), findsOneWidget);
     expect(find.text('#general'), findsNothing);
     expect(find.text('alice@zedu.chat'), findsNothing);
 
     await tester.enterText(find.byType(TextField).first, 'bo');
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
 
     expect(find.text('bob@zedu.chat'), findsOneWidget);
     expect(find.text('alice@zedu.chat'), findsNothing);
@@ -158,7 +183,8 @@ void main() {
     await _pumpView(tester, members: [alice], channels: [general]);
 
     await tester.enterText(find.byType(TextField).first, 'zzz');
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
 
     expect(find.text('No people or channels match "zzz"'), findsOneWidget);
   });

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:zedu/core/core.dart';
 import 'package:zedu/features/features.dart';
 
@@ -28,6 +30,9 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
   /// until then and only turns red for an incomplete selection afterwards.
   bool _touched = false;
 
+  /// The search sent to the server, set once typing pauses. '' lists everyone.
+  String _query = '';
+  Timer? _searchDebounce;
   bool _showDropdown = false;
 
   /// The suggestion Up/Down moved to, which Enter picks.
@@ -43,6 +48,7 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
     _focusNode.removeListener(_onFocusChanged);
     _searchController.dispose();
@@ -52,12 +58,47 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
 
   void _onSearchChanged() {
     setState(() => _highlighted = 0);
+    final query = _peopleQuery(_searchController.text);
+    _searchDebounce?.cancel();
+    if (query == _query) return;
+    if (query.isEmpty) {
+      setState(() => _query = '');
+      return;
+    }
+    // Members are searched on the server, as on the People page.
+    _searchDebounce = Timer(const Duration(milliseconds: 300), () {
+      if (mounted) setState(() => _query = query);
+    });
   }
 
   void _onFocusChanged() {
     setState(() {
       _showDropdown = _focusNode.hasFocus;
     });
+  }
+
+  /// The group DM and the chips work with [TeamMember]s.
+  static TeamMember _teamMemberFrom(OrgMember member) {
+    final name = member.name.isNotEmpty ? member.name : member.username;
+    return TeamMember(
+      id: member.id,
+      email: member.email,
+      role: 'member',
+      dateJoined: '',
+      status: member.deactivated
+          ? TeamMemberStatus.inactive
+          : TeamMemberStatus.active,
+      name: name.isEmpty ? null : name,
+      avatarUrl: member.photoUrl.isEmpty ? null : member.photoUrl,
+    );
+  }
+
+  /// The text sent to the member search: the typed text without a leading
+  /// @, or nothing for a # (channels only) search.
+  static String _peopleQuery(String text) {
+    final query = text.trim();
+    if (query.startsWith('#')) return '';
+    return query.startsWith('@') ? query.substring(1).trim() : query;
   }
 
   /// People (not you, not already picked) and channels matching the typed
@@ -81,10 +122,9 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     return [
       if (wantPeople)
         for (final m in members)
+          // The member search already matched the typed text on the server.
           if (m.id != currentUserId &&
-              !_selectedMembers.any((s) => s.id == m.id) &&
-              ((m.name ?? '').toLowerCase().contains(query) ||
-                  m.email.toLowerCase().contains(query)))
+              !_selectedMembers.any((s) => s.id == m.id))
             _Suggestion.member(m),
       if (wantChannels)
         for (final c in channels)
@@ -166,12 +206,20 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
   }
 
   Future<void> _handleCreate() async {
-    if (_selectedMembers.length < 2) return;
+    if (_selectedMembers.isEmpty) return;
+    if (_selectedMembers.length == 1) {
+      await _openDirectMessage(_selectedMembers.single);
+      return;
+    }
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
+
+    // createGroupDm adds a brand-new group to the list before returning it, so
+    // whether the group already existed has to be read before the call.
+    final existingGroupIds = ref.read(groupDmProvider).map((g) => g.id).toSet();
 
     final result = await ref
         .read(groupDmProvider.notifier)
@@ -186,15 +234,8 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     switch (result) {
       case Success<GroupDM>():
         final newGroup = result.value;
-        // Check if this was a duplicate group that already existed
-        final selectedIds = _selectedMembers.map((m) => m.id).toSet();
-        final groupIds = newGroup.members.map((m) => m.id).toSet();
-        final isDuplicate =
-            groupIds.length == selectedIds.length &&
-            groupIds.containsAll(selectedIds);
 
-        if (isDuplicate &&
-            ref.read(groupDmProvider).any((g) => g.id == newGroup.id)) {
+        if (existingGroupIds.contains(newGroup.id)) {
           // If the group DM was already in the sidebar list, we show a SnackBar and open it
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -236,17 +277,46 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     }
   }
 
+  /// One recipient is a 1:1 DM, opened the same way as from People.
+  /// Selecting it in the DMs tab closes this page.
+  Future<void> _openDirectMessage(TeamMember member) async {
+    setState(() {
+      _isLoading = true;
+      _errorMessage = null;
+    });
+
+    final opened = await ref
+        .read(peopleActionsProvider.notifier)
+        .openChat(
+          OrgMember(
+            id: member.id,
+            name: member.name?.trim() ?? '',
+            email: member.email,
+            avatarUrl: member.avatarUrl ?? '',
+          ),
+        );
+
+    if (!mounted) return;
+    setState(() {
+      _isLoading = false;
+      if (!opened) {
+        _errorMessage = "Couldn't open chat. Please try again.";
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
-    final profile = ref.watch(userProfileNotifierProvider);
+    // Watched from the start so the members load as the page opens.
+    final members = ref.watch(peopleListProvider(_query));
     final channels = ref.watch(channelProvider);
-    final suggestions = _suggestions(
-      profile.teamMembers,
-      channels.value ?? const [],
-    );
+    final suggestions = _suggestions([
+      for (final m in members.value?.members ?? const <OrgMember>[])
+        _teamMemberFrom(m),
+    ], channels.value ?? const []);
     final isLoadingSuggestions =
-        (profile.isLoading && profile.teamMembers.isEmpty) ||
+        (members.isLoading && !members.hasValue) ||
         (channels.isLoading && !channels.hasValue);
     final highlighted = suggestions.isEmpty
         ? -1
@@ -367,6 +437,7 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
                                     colors,
                                     suggestions,
                                     highlighted,
+                                    members,
                                     isLoading: isLoadingSuggestions,
                                   ),
                                 ),
@@ -395,7 +466,9 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
                     CircularProgressIndicator(color: colors.primary),
                     const SizedBox(height: 16),
                     Text(
-                      'Creating private group conversation...',
+                      _selectedMembers.length == 1
+                          ? 'Opening conversation...'
+                          : 'Creating private group conversation...',
                       style: TextStyle(
                         color: colors.textPrimary,
                         fontWeight: FontWeight.bold,
@@ -494,6 +567,57 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     );
   }
 
+  Widget _buildSuggestionsFooter(AppPalette colors, PeopleListState list) {
+    return Padding(
+      padding: const EdgeInsets.all(12),
+      child: Center(
+        child: list.isLoadingMore
+            ? SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: colors.primary,
+                ),
+              )
+            // Scrolling near the end loads more; the button also covers a
+            // page too short to scroll.
+            : TextButton(
+                onPressed: () =>
+                    ref.read(peopleListProvider(_query).notifier).loadMore(),
+                child: Text(
+                  list.loadMoreFailed
+                      ? 'Could not load more. Retry'
+                      : 'Load more',
+                ),
+              ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestionMessage(
+    AppPalette colors,
+    String text, {
+    Widget? leading,
+    Widget? action,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          if (leading != null) ...[leading, const SizedBox(width: 12)],
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(color: colors.textSecondary, fontSize: 13),
+            ),
+          ),
+          ?action,
+        ],
+      ),
+    );
+  }
+
   Widget _buildHeader(AppPalette colors) {
     return Container(
       height: 60,
@@ -518,13 +642,32 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
     );
   }
 
+  /// People from the workspace member search and channels matching the
+  /// typed text, without yourself or anyone already selected. More members
+  /// page in as the list scrolls.
   Widget _buildSuggestions(
     AppPalette colors,
     List<_Suggestion> suggestions,
-    int highlighted, {
+    int highlighted,
+    AsyncValue<PeopleListState> members, {
     required bool isLoading,
   }) {
-    if (suggestions.isEmpty) {
+    final list = members.value;
+    final showFooter =
+        list != null &&
+        !_searchController.text.trim().startsWith('#') &&
+        (list.hasMore || list.isLoadingMore);
+    if (suggestions.isEmpty && !showFooter) {
+      if (members.hasError && !members.hasValue) {
+        return _buildSuggestionMessage(
+          colors,
+          'Could not load members',
+          action: TextButton(
+            onPressed: () => ref.invalidate(peopleListProvider(_query)),
+            child: const Text('Retry'),
+          ),
+        );
+      }
       final query = _searchController.text.trim();
       final String text;
       if (isLoading) {
@@ -534,51 +677,54 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
       } else {
         text = 'No people or channels match "$query"';
       }
-      return Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            if (isLoading) ...[
-              SizedBox(
+      return _buildSuggestionMessage(
+        colors,
+        text,
+        leading: isLoading
+            ? SizedBox(
                 width: 16,
                 height: 16,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: colors.primary,
                 ),
-              ),
-              const SizedBox(width: 12),
-            ],
-            Expanded(
-              child: Text(
-                text,
-                style: TextStyle(color: colors.textSecondary, fontSize: 13),
-              ),
-            ),
-          ],
-        ),
+              )
+            : null,
       );
     }
-    return ListView.builder(
-      shrinkWrap: true,
-      itemCount: suggestions.length,
-      itemBuilder: (context, index) {
-        final suggestion = suggestions[index];
-        final isHighlighted = index == highlighted;
-        final member = suggestion.member;
-        final row = member != null
-            ? _buildMemberRow(colors, member, onTap: () => _pick(suggestion))
-            : _buildChannelRow(
-                colors,
-                suggestion.channel!,
-                onTap: () => _pick(suggestion),
-              );
-        return Container(
-          key: isHighlighted ? _highlightedRowKey : null,
-          color: isHighlighted ? colors.primary.withValues(alpha: 0.08) : null,
-          child: row,
-        );
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (showFooter && notification.metrics.extentAfter < 200) {
+          ref.read(peopleListProvider(_query).notifier).loadMore();
+        }
+        return false;
       },
+      child: ListView.builder(
+        shrinkWrap: true,
+        itemCount: suggestions.length + (showFooter ? 1 : 0),
+        itemBuilder: (context, index) {
+          if (index == suggestions.length) {
+            return _buildSuggestionsFooter(colors, list!);
+          }
+          final suggestion = suggestions[index];
+          final isHighlighted = index == highlighted;
+          final member = suggestion.member;
+          final row = member != null
+              ? _buildMemberRow(colors, member, onTap: () => _pick(suggestion))
+              : _buildChannelRow(
+                  colors,
+                  suggestion.channel!,
+                  onTap: () => _pick(suggestion),
+                );
+          return Container(
+            key: isHighlighted ? _highlightedRowKey : null,
+            color: isHighlighted
+                ? colors.primary.withValues(alpha: 0.08)
+                : null,
+            child: row,
+          );
+        },
+      ),
     );
   }
 
@@ -748,7 +894,7 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
           ),
           const SizedBox(width: 12),
           ElevatedButton(
-            onPressed: _selectedMembers.length >= 2 ? _handleCreate : null,
+            onPressed: _selectedMembers.isNotEmpty ? _handleCreate : null,
             style: ElevatedButton.styleFrom(
               backgroundColor: colors.primary,
               foregroundColor: Colors.white,
@@ -768,23 +914,26 @@ class _NewGroupChatViewState extends ConsumerState<NewGroupChatView> {
 
   Widget _buildValidationHelper(AppPalette colors) {
     final count = _selectedMembers.length;
-    final isReady = count >= 2;
-
     final IconData icon;
     final Color color;
     final String text;
 
-    if (isReady) {
+    if (count >= 2) {
       icon = Icons.check_circle;
       color = colors.success;
       text = 'Ready to create conversation! (Selected: $count members)';
+    } else if (count == 1) {
+      icon = Icons.check_circle;
+      color = colors.success;
+      text =
+          'Ready to message ${_getMemberDisplayName(_selectedMembers.first)}. '
+          'Add more people to start a group DM.';
     } else {
       icon = Icons.info_outline;
       color = (_touched || _errorMessage != null)
           ? colors.error
           : colors.textSecondary;
-      text =
-          'Select at least 2 members to start a group DM (Selected: $count/2)';
+      text = 'Select a person to message, or 2 or more for a group DM';
     }
 
     return Row(
