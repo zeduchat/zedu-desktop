@@ -42,9 +42,8 @@ void main() {
   ) async {
     // History stays loading so the polling that follows a load never starts.
     final repository = MockDmRepository();
-    when(
-      () => repository.getMessages(any(), page: any(named: 'page')),
-    ).thenAnswer((_) => Completer<List<Map<String, dynamic>>>().future);
+    when(() => repository.getMessages(any(), page: any(named: 'page')))
+        .thenAnswer((_) => Completer<List<Map<String, dynamic>>>().future);
     final storage = MockSecureStorageService();
     when(() => storage.readData(any())).thenAnswer((_) async => null);
 
@@ -82,9 +81,8 @@ void main() {
     'deleting a DM discards its draft, even when the composer closes',
     (tester) async {
       final repository = MockDmRepository();
-      when(
-        () => repository.getMessages(any(), page: any(named: 'page')),
-      ).thenAnswer((_) => Completer<List<Map<String, dynamic>>>().future);
+      when(() => repository.getMessages(any(), page: any(named: 'page')))
+          .thenAnswer((_) => Completer<List<Map<String, dynamic>>>().future);
       when(
         () => repository.deleteConversation(
           orgId: any(named: 'orgId'),
@@ -167,18 +165,17 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final repository = MockDmRepository();
-      when(
-        () => repository.getMessages(any(), page: any(named: 'page')),
-      ).thenAnswer(
-        (_) async => [
-          {
-            'id': 'm1',
-            'content': 'old message',
-            'user_id': 'u-2',
-            'created_at': '2026-10-17T08:00:00Z',
-          },
-        ],
-      );
+      when(() => repository.getMessages(any(), page: any(named: 'page')))
+          .thenAnswer(
+            (_) async => [
+              {
+                'id': 'm1',
+                'content': 'old message',
+                'user_id': 'u-2',
+                'created_at': '2026-10-17T08:00:00Z',
+              },
+            ],
+          );
       final storage = MockSecureStorageService();
       when(() => storage.readData(any())).thenAnswer((_) async => null);
       when(() => storage.writeData(any(), any())).thenAnswer((_) async {});
@@ -245,9 +242,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final repository = MockDmRepository();
-      when(
-        () => repository.getMessages(any(), page: any(named: 'page')),
-      ).thenAnswer((_) async => messages);
+      when(() => repository.getMessages(any(), page: any(named: 'page')))
+          .thenAnswer((_) async => messages);
       final storage = MockSecureStorageService();
       when(() => storage.readData(any())).thenAnswer((_) async => null);
 
@@ -322,25 +318,24 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final repository = MockDmRepository();
-      when(
-        () => repository.getMessages(any(), page: any(named: 'page')),
-      ).thenAnswer(
-        (_) async => [
-          {
-            'id': 'system-1',
-            'type': 'system',
-            'content': 'You started a conversation with yourself',
-            'created_at': '2026-10-17T08:00:00Z',
-          },
-          {
-            'id': 'note-1',
-            'type': 'user',
-            'content': 'A private note',
-            'user_id': 'user-1',
-            'created_at': '2026-10-17T08:01:00Z',
-          },
-        ],
-      );
+      when(() => repository.getMessages(any(), page: any(named: 'page')))
+          .thenAnswer(
+            (_) async => [
+              {
+                'id': 'system-1',
+                'type': 'system',
+                'content': 'You started a conversation with yourself',
+                'created_at': '2026-10-17T08:00:00Z',
+              },
+              {
+                'id': 'note-1',
+                'type': 'user',
+                'content': 'A private note',
+                'user_id': 'user-1',
+                'created_at': '2026-10-17T08:01:00Z',
+              },
+            ],
+          );
       final storage = MockSecureStorageService();
       when(() => storage.readData(any())).thenAnswer((_) async => null);
 
@@ -419,9 +414,8 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
 
       final repository = MockDmRepository();
-      when(
-        () => repository.getMessages(any(), page: any(named: 'page')),
-      ).thenAnswer((_) async => []);
+      when(() => repository.getMessages(any(), page: any(named: 'page')))
+          .thenAnswer((_) async => []);
       final storage = MockSecureStorageService();
       when(() => storage.readData(any())).thenAnswer((_) async => null);
 
@@ -458,8 +452,81 @@ void main() {
             .widget<TextField>(find.byType(TextField).last)
             .decoration!
             .hintText,
-        startsWith('Message @Bola'),
+        startsWith('Message Bola '),
       );
+    });
+
+    testWidgets('uses the participant username, not one built from the name', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1200, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final repository = MockDmRepository();
+      when(
+        () => repository.getMessages(any(), page: any(named: 'page')),
+      ).thenAnswer((_) async => []);
+      final storage = MockSecureStorageService();
+      when(() => storage.readData(any())).thenAnswer((_) async => null);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authNotifierProvider.overrideWith(FakeSignedInAuthNotifier.new),
+            dmRepositoryProvider.overrideWithValue(repository),
+            dmDraftStoreProvider.overrideWith(
+              (ref) => DmDraftStore(storage, userId: 'user-1', orgId: 'org-1'),
+            ),
+          ],
+          child: buildTestMaterialApp(
+            Scaffold(
+              body: DmChatArea(
+                conversation: DmConversation(
+                  channelId: 'ada-dm',
+                  username: 'Ada Lovelace',
+                  participantId: 'user-2',
+                  previewMessage: '',
+                  unreadCount: 0,
+                  participants: [
+                    DmParticipant(
+                      userId: 'user-1',
+                      username: 'testuser',
+                      email: 'test@example.com',
+                    ),
+                    DmParticipant(
+                      userId: 'user-2',
+                      username: 'ada',
+                      email: 'ada@example.com',
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final hint = tester
+          .widget<TextField>(find.byType(TextField).last)
+          .decoration!
+          .hintText;
+      expect(hint, startsWith('Message @ada '));
+      expect(hint, isNot(contains('Ada_Lovelace')));
+
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('View profile'));
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(Dialog);
+      expect(
+        find.descendant(of: dialog, matching: find.text('@ada')),
+        findsOneWidget,
+      );
+      expect(find.text('@Ada_Lovelace'), findsNothing);
     });
 
     Map<String, dynamic> message(String id, String content) => {
@@ -502,9 +569,8 @@ void main() {
       final repository = await pumpChat(tester, [
         {...message('m1', 'their message'), 'thread_id': 'thread-1'},
       ]);
-      when(
-        () => repository.pinMessage(threadId: 'thread-1', channelId: 'ch-1'),
-      ).thenAnswer((_) async {});
+      when(() => repository.pinMessage(threadId: 'thread-1', channelId: 'ch-1'))
+          .thenAnswer((_) async {});
 
       await tester.longPress(find.text('their message', findRichText: true));
       await tester.pumpAndSettle();
@@ -701,6 +767,120 @@ void main() {
       expect(opened, [Uri.parse('https://example.com/bold')]);
     });
 
+    List<String> mockClipboard() {
+      final copied = <String>[];
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+            if (call.method == 'Clipboard.setData') {
+              copied.add((call.arguments as Map)['text'] as String);
+            }
+            return null;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      return copied;
+    }
+
+    testWidgets('Copy text copies the message without its Markdown marks', (
+      tester,
+    ) async {
+      final copied = mockClipboard();
+      await pumpChat(tester, [
+        message('m1', '**bold** and *soft* and ~~gone~~ and `code`'),
+      ]);
+
+      await tester.longPress(find.textContaining('bold', findRichText: true));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Copy text'));
+      await tester.pumpAndSettle();
+
+      expect(copied, ['bold and soft and gone and code']);
+    });
+
+    testWidgets('a message with only attachments offers no Copy text', (
+      tester,
+    ) async {
+      await pumpChat(tester, [
+        {
+          ...message('m1', ''),
+          'media': [
+            {
+              'file_name': 'report.pdf',
+              'file_type': 'pdf',
+              'file_link': 'https://files.test/report.pdf',
+            },
+          ],
+        },
+      ]);
+
+      await tester.longPress(find.text('report.pdf'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Pin message'), findsOneWidget);
+      expect(find.text('Copy text'), findsNothing);
+    });
+
+    testWidgets('message text can be selected and copied with the keyboard', (
+      tester,
+    ) async {
+      final copied = mockClipboard();
+      await pumpChat(tester, [message('m1', 'call me on **0801**')]);
+
+      final text = find.text('call me on 0801', findRichText: true);
+      final start = tester.getTopLeft(text) + const Offset(1, 4);
+      final end = tester.getTopRight(text) + const Offset(-1, 4);
+      final gesture = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      await gesture.moveTo(end);
+      await tester.pump();
+      await gesture.up();
+      await tester.pumpAndSettle();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyC);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+
+      expect(copied.single, contains('call me on 0801'));
+      expect(copied.single, isNot(contains('**')));
+    });
+
+    testWidgets('the conversation menu says Unmute and Unpin once applied', (
+      tester,
+    ) async {
+      await pumpChat(tester, [message('m1', 'hello')]);
+
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unmute notifications'), findsNothing);
+      expect(find.text('Unpin conversation'), findsNothing);
+      await tester.tap(find.text('Mute notifications'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pin conversation'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Unmute notifications'), findsOneWidget);
+      expect(find.text('Mute notifications'), findsNothing);
+      expect(find.text('Unpin conversation'), findsOneWidget);
+      expect(find.text('Pin conversation'), findsNothing);
+
+      await tester.tap(find.text('Unmute notifications'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('More options'));
+      await tester.pumpAndSettle();
+      expect(find.text('Mute notifications'), findsOneWidget);
+    });
+
     testWidgets('the conversation menu opens its shared links view', (
       tester,
     ) async {
@@ -756,5 +936,72 @@ void main() {
       expect(find.text('hello\n---', findRichText: true), findsOneWidget);
       expect(find.byType(IntrinsicWidth), findsNothing);
     });
+  });
+
+  group('MessageAttachmentList', () {
+    late List<Uri> launched;
+
+    setUp(() {
+      launched = [];
+      final original = messageLinkLauncher;
+      messageLinkLauncher = (uri) async {
+        launched.add(uri);
+        return true;
+      };
+      addTearDown(() => messageLinkLauncher = original);
+    });
+
+    Future<void> pumpAttachment(WidgetTester tester, String link) =>
+        tester.pumpWidget(
+          buildTestMaterialApp(
+            Scaffold(
+              body: MessageAttachmentList(
+                media: [
+                  {
+                    'file_name': 'report.pdf',
+                    'file_type': 'pdf',
+                    'file_link': link,
+                  },
+                ],
+              ),
+            ),
+          ),
+        );
+
+    GestureDetector attachment(WidgetTester tester) =>
+        tester.widget<GestureDetector>(
+          find
+              .ancestor(
+                of: find.text('report.pdf'),
+                matching: find.byType(GestureDetector),
+              )
+              .first,
+        );
+
+    testWidgets('opens a web attachment link', (tester) async {
+      await pumpAttachment(tester, 'https://files.test/report.pdf');
+
+      await tester.tap(find.text('report.pdf'));
+      await tester.pump();
+
+      expect(launched, [Uri.parse('https://files.test/report.pdf')]);
+    });
+
+    for (final link in [
+      'file:///C:/Windows/System32/calc.exe',
+      'javascript:alert(1)',
+      'ms-settings:privacy',
+      'zedu-evil://open/report.pdf',
+    ]) {
+      testWidgets('does not open a "$link" attachment link', (tester) async {
+        await pumpAttachment(tester, link);
+
+        await tester.tap(find.text('report.pdf'));
+        await tester.pump();
+
+        expect(launched, isEmpty);
+        expect(attachment(tester).onTap, isNull);
+      });
+    }
   });
 }

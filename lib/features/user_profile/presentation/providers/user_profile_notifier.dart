@@ -67,6 +67,38 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
     }
   }
 
+  /// Uploads or removes the profile photo, then reloads the account so the
+  /// new photo shows. Returns an error message, or null on success.
+  Future<String?> updateAvatar(ProfileAvatarChange change) async {
+    state = state.copyWith(
+      isSaving: true,
+      clearError: true,
+      clearSuccess: true,
+    );
+    final result = await _repository.updateAvatar(change);
+    if (!ref.mounted) return null;
+    if (result case Failure(:final error)) {
+      state = state.copyWith(isSaving: false, error: error.friendlyMessage);
+      return error.friendlyMessage;
+    }
+    final refreshed = await _repository.getAccount();
+    if (!ref.mounted) return null;
+    final current = state.account ?? ProfileAccount.empty();
+    state = state.copyWith(
+      account: switch (refreshed) {
+        Success(:final value) => value,
+        // The photo was saved; without the new link, at least drop the old one.
+        Failure() =>
+          change.isRemoval ? current.copyWith(avatarUrl: '') : current,
+      },
+      isSaving: false,
+      successMessage: change.isRemoval
+          ? 'Profile photo removed.'
+          : 'Profile photo updated.',
+    );
+    return null;
+  }
+
   /// Keeps only the fields the user edited. Unchanged fields are set to
   /// [kUnchangedField] so they are not sent to the server. Explicitly cleared
   /// optional fields are preserved as empty strings so they can be cleared.
@@ -649,13 +681,45 @@ class UserProfileNotifier extends Notifier<UserProfileState> {
       clearError: true,
       clearSuccess: true,
     );
-    final result = await _repository.updateMember(member);
+    var orgId = ref.read(workspaceProvider).selectedWorkspace?.id;
+    if (locator<AppConfig>().usesMockData &&
+        (orgId == null || orgId.length < 36)) {
+      orgId = '019700db-4e22-7f90-a20e-f9116291ef24';
+    }
+    if (orgId == null) {
+      state = state.copyWith(
+        isSaving: false,
+        error: 'No active workspace selected to update members.',
+      );
+      return;
+    }
+
+    // `member.role` is the role name picked in the dialog; the backend needs
+    // the role id, resolved the same way as for invites.
+    final roleName = member.role.trim();
+    final roles = await _fetchOrganisationRoles(orgId);
+    final roleId = _resolveRoleId(roles, roleName);
+    if (roleId == null) {
+      state = state.copyWith(
+        isSaving: false,
+        error:
+            'Could not assign the selected role. Refresh roles and try again.',
+      );
+      return;
+    }
+
+    final result = await _repository.updateMember(
+      member,
+      roleId: roleId,
+      orgId: orgId,
+    );
     switch (result) {
       case Success<TeamMember>():
+        final updated = result.value.copyWith(role: roleName);
         state = state.copyWith(
           teamMembers: [
             for (final current in state.teamMembers)
-              current.id == result.value.id ? result.value : current,
+              current.id == updated.id ? updated : current,
           ],
           isSaving: false,
           successMessage: 'Team member updated successfully.',
