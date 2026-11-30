@@ -166,8 +166,9 @@ class _ResetPasswordViewState extends ConsumerState<ResetPasswordView> {
 
   static const _codeLength = 6;
 
-  /// Keeps one digit per box. A pasted code (three or more digits) fills the
-  /// boxes from [index] on, and focus moves to the box after the last digit.
+  /// Keeps one digit per box. A pasted part of a code fills the boxes from
+  /// [index] on, a whole code fills every box, and focus moves to the box
+  /// after the last digit.
   void _onCodeChanged(int index, String value) {
     final oldDigit = _boxDigits[index];
     if (value.length <= 1) {
@@ -207,10 +208,12 @@ class _ResetPasswordViewState extends ConsumerState<ResetPasswordView> {
       }
     }
 
+    // A whole code fills every box, whichever box it was pasted into.
+    final start = pasted.length >= _codeLength ? 0 : index;
     final digits = pasted.split('');
-    var last = index;
-    for (var i = 0; i < digits.length && index + i < _codeLength; i++) {
-      last = index + i;
+    var last = start;
+    for (var i = 0; i < digits.length && start + i < _codeLength; i++) {
+      last = start + i;
       _tokenControllers[last].text = digits[i];
       _boxDigits[last] = digits[i];
     }

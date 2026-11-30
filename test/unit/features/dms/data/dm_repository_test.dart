@@ -14,113 +14,6 @@ void main() {
     repository = DmRepository(api);
   });
 
-  group('DmRepository.getMessages', () {
-    test('loads DM history through the DM thread route', () async {
-      when(
-        () => api.get<Map<String, dynamic>>(
-          path: '/dms/channels/ch-1/threads',
-          queryParameters: {'page': 2, 'limit': DmRepository.pageSize},
-        ),
-      ).thenAnswer(
-        (_) async => const ApiResponseModel<Map<String, dynamic>>(
-          statusCode: 200,
-          data: {
-            'data': [
-              {'id': 'm-1', 'content': 'Hello'},
-            ],
-          },
-        ),
-      );
-
-      final messages = await repository.getMessages('ch-1', page: 2);
-
-      expect(messages, [
-        {'id': 'm-1', 'content': 'Hello'},
-      ]);
-    });
-
-    test('reads a threaded response from the DM thread route', () async {
-      when(
-        () => api.get<Map<String, dynamic>>(
-          path: '/dms/channels/ch-1/threads',
-          queryParameters: {'page': 1, 'limit': DmRepository.pageSize},
-        ),
-      ).thenAnswer(
-        (_) async => const ApiResponseModel<Map<String, dynamic>>(
-          statusCode: 200,
-          data: {
-            'data': {
-              'threads': [
-                {'id': 'm-2', 'content': 'Threaded hello'},
-              ],
-            },
-          },
-        ),
-      );
-
-      final messages = await repository.getMessages('ch-1');
-
-      expect(messages, [
-        {'id': 'm-2', 'content': 'Threaded hello'},
-      ]);
-    });
-
-    test('reads a top-level messages list from the DM thread route', () async {
-      when(
-        () => api.get<Map<String, dynamic>>(
-          path: '/dms/channels/ch-1/threads',
-          queryParameters: {'page': 1, 'limit': DmRepository.pageSize},
-        ),
-      ).thenAnswer(
-        (_) async => const ApiResponseModel<Map<String, dynamic>>(
-          statusCode: 200,
-          data: {
-            'messages': [
-              {'id': 'm-3', 'content': 'Top-level hello'},
-            ],
-          },
-        ),
-      );
-
-      final messages = await repository.getMessages('ch-1');
-
-      expect(messages, [
-        {'id': 'm-3', 'content': 'Top-level hello'},
-      ]);
-    });
-
-    test(
-      'reads deeply nested data and threads without dropping messages',
-      () async {
-        when(
-          () => api.get<Map<String, dynamic>>(
-            path: '/dms/channels/ch-1/threads',
-            queryParameters: {'page': 1, 'limit': DmRepository.pageSize},
-          ),
-        ).thenAnswer(
-          (_) async => const ApiResponseModel<Map<String, dynamic>>(
-            statusCode: 200,
-            data: {
-              'data': {
-                'items': {
-                  'threads': [
-                    {'id': 'm-4', 'content': 'Nested hello'},
-                  ],
-                },
-              },
-            },
-          ),
-        );
-
-        final messages = await repository.getMessages('ch-1');
-
-        expect(messages, [
-          {'id': 'm-4', 'content': 'Nested hello'},
-        ]);
-      },
-    );
-  });
-
   group('DmRepository.sendMessage', () {
     Map<String, dynamic> sentBody() {
       final captured = verify(
@@ -354,6 +247,167 @@ void main() {
           data: {'content': 'Updated message text'},
         ),
       ).called(1);
+    });
+  });
+
+  group('DmRepository.getConversations', () {
+    test(
+      'parses pagination data when present and determines hasMore',
+      () async {
+        when(
+          () => api.get<Map<String, dynamic>>(
+            path: '/organisations/org-1/dms',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
+          (_) async => const ApiResponseModel<Map<String, dynamic>>(
+            statusCode: 200,
+            data: {
+              'data': [
+                {
+                  'channel_id': 'ch-1',
+                  'username': 'Alice',
+                  'participant_id': 'u-1',
+                  'preview_message': 'Hey',
+                  'unread_count': 0,
+                },
+              ],
+              'pagination': {
+                'current_page': 1,
+                'total_pages': 3,
+                'page_size': 20,
+                'total_items': 45,
+              },
+            },
+          ),
+        );
+
+        final page = await repository.getConversations(orgId: 'org-1', page: 1);
+
+        expect(page.conversations.length, 1);
+        expect(page.currentPage, 1);
+        expect(page.totalPages, 3);
+        expect(page.totalItems, 45);
+        expect(page.hasMore, isTrue);
+      },
+    );
+
+    test(
+      'determines hasMore is false when on last page with short results',
+      () async {
+        when(
+          () => api.get<Map<String, dynamic>>(
+            path: '/organisations/org-1/dms',
+            queryParameters: any(named: 'queryParameters'),
+          ),
+        ).thenAnswer(
+          (_) async => const ApiResponseModel<Map<String, dynamic>>(
+            statusCode: 200,
+            data: {
+              'data': [
+                {
+                  'channel_id': 'ch-2',
+                  'username': 'Bob',
+                  'participant_id': 'u-2',
+                  'preview_message': 'Hello',
+                  'unread_count': 0,
+                },
+              ],
+              'pagination': {
+                'current_page': 3,
+                'total_pages': 3,
+                'page_size': 20,
+                'total_items': 41,
+              },
+            },
+          ),
+        );
+
+        final page = await repository.getConversations(orgId: 'org-1', page: 3);
+
+        expect(page.hasMore, isFalse);
+      },
+    );
+  });
+
+  group('DmRepository.getMessages', () {
+    void stubThreads(Map<String, dynamic> body) {
+      when(
+        () => api.get<Map<String, dynamic>>(
+          path: any(named: 'path'),
+          queryParameters: any(named: 'queryParameters'),
+        ),
+      ).thenAnswer(
+        (_) async =>
+            ApiResponseModel<Map<String, dynamic>>(data: body, statusCode: 200),
+      );
+    }
+
+    test('loads history from the DM threads route', () async {
+      stubThreads({'data': <dynamic>[]});
+
+      await repository.getMessages('ch-1', page: 2);
+
+      verify(
+        () => api.get<Map<String, dynamic>>(
+          path: '/dms/channels/ch-1/threads',
+          queryParameters: {'page': 2, 'limit': DmRepository.pageSize},
+        ),
+      ).called(1);
+    });
+
+    test('maps each thread to the message shape the chat reads', () async {
+      stubThreads({
+        'data': [
+          {
+            'thread_id': 'thread-1',
+            'message': '<p>hello</p>',
+            'user_id': 'user-2',
+            'username': 'ada',
+            'created_at': '2026-10-16T19:19:04Z',
+            'status': 'active',
+          },
+        ],
+      });
+
+      final messages = await repository.getMessages('ch-1');
+
+      expect(messages, hasLength(1));
+      final message = messages.single;
+      expect(message['id'], 'thread-1');
+      expect(message['content'], '<p>hello</p>');
+      expect(message['user_id'], 'user-2');
+      expect(message['username'], 'ada');
+      expect(message['created_at'], '2026-10-16T19:19:04Z');
+      // A status on a loaded message means "sending" or "failed" to the chat.
+      expect(message.containsKey('status'), isFalse);
+    });
+
+    test(
+      'reports an invalid response instead of showing an empty history',
+      () async {
+        stubThreads({'data': null});
+
+        expect(repository.getMessages('ch-1'), throwsFormatException);
+      },
+    );
+
+    test('reports malformed thread entries', () async {
+      stubThreads({
+        'data': [
+          {'thread_id': 'thread-1', 'message': 'Hello'},
+          'not a thread',
+        ],
+      });
+
+      expect(repository.getMessages('ch-1'), throwsFormatException);
+    });
+
+    test('uses an empty string when the thread has no text', () {
+      final message = DmRepository.threadToMessage({'thread_id': 'thread-1'});
+
+      expect(message['id'], 'thread-1');
+      expect(message['content'], '');
     });
   });
 }

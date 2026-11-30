@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math' show Random;
 
 import 'package:zedu/core/core.dart';
@@ -8,6 +9,35 @@ final dmRepositoryProvider = Provider<DmRepository>((ref) {
   return DmRepository(apiClient);
 });
 
+class DmConversationsPage with ListMixin<DmConversation> {
+  final List<DmConversation> conversations;
+  final int currentPage;
+  final int totalPages;
+  final int totalItems;
+
+  const DmConversationsPage({
+    required this.conversations,
+    required this.currentPage,
+    required this.totalPages,
+    this.totalItems = 0,
+  });
+
+  @override
+  int get length => conversations.length;
+
+  @override
+  set length(int newLength) => conversations.length = newLength;
+
+  @override
+  DmConversation operator [](int index) => conversations[index];
+
+  @override
+  void operator []=(int index, DmConversation value) =>
+      conversations[index] = value;
+
+  bool get hasMore => currentPage < totalPages;
+}
+
 class DmRepository {
   static const int pageSize = 20;
 
@@ -15,7 +45,7 @@ class DmRepository {
 
   DmRepository(this._apiClient);
 
-  Future<List<DmConversation>> getConversations({
+  Future<DmConversationsPage> getConversations({
     required String orgId,
     int page = 1,
     bool recentDm = false,
@@ -40,7 +70,28 @@ class DmRepository {
 
     list.sort((a, b) => b.lastActivityAt.compareTo(a.lastActivityAt));
 
-    return list;
+    var pagination = data['pagination'];
+    if (pagination is List) {
+      pagination = pagination.isEmpty ? null : pagination.first;
+    }
+    int? value(String key) => pagination is Map
+        ? num.tryParse(pagination[key]?.toString() ?? '')?.toInt()
+        : null;
+
+    final currentPage = value('current_page') ?? page;
+    final totalPages =
+        value('total_pages') ??
+        value('total_pages_count') ??
+        (list.length >= pageSize ? currentPage + 1 : currentPage);
+    final totalItems =
+        value('total_items') ?? (page - 1) * pageSize + list.length;
+
+    return DmConversationsPage(
+      conversations: list,
+      currentPage: currentPage < 1 ? 1 : currentPage,
+      totalPages: totalPages < 1 ? 1 : totalPages,
+      totalItems: totalItems < 0 ? 0 : totalItems,
+    );
   }
 
   /// Removes the DM from the caller's list on the server. The other
@@ -64,11 +115,17 @@ class DmRepository {
     if (channelId.isEmpty || trimmed.isEmpty) return const [];
     final response = await _apiClient.get<Map<String, dynamic>>(
       path: '/search/channel/$channelId',
-      queryParameters: {'query': trimmed, 'sortBy': 'relevance'},
+      // The backend reads `sortby`; `sortBy` is ignored.
+      queryParameters: {'query': trimmed, 'sortby': 'relevance'},
     );
     return ConversationSearchHit.fromResponse(response.data['data']);
   }
 
+  /// Loads one page of a DM's history, newest first.
+  ///
+  /// DM history lives on the DM threads route, the same one the web app reads
+  /// and the one [sendMessage] posts to. `/channels/:id/messages` only serves
+  /// ordinary channel members, so it answers a DM channel with a 400.
   Future<List<Map<String, dynamic>>> getMessages(
     String channelId, {
     int page = 1,
@@ -78,37 +135,30 @@ class DmRepository {
       queryParameters: {'page': page, 'limit': pageSize},
     );
 
-    return _extractMessages(response.data);
-  }
-
-  static List<Map<String, dynamic>> _extractMessages(
-    Map<String, dynamic> response,
-  ) {
-    dynamic raw = response;
-    const keys = ['messages', 'threads', 'data', 'items', 'results'];
-
-    for (var depth = 0; depth < 4; depth++) {
-      if (raw is List) {
-        return raw
-            .whereType<Map<dynamic, dynamic>>()
-            .map((message) => Map<String, dynamic>.from(message))
-            .toList();
-      }
-      if (raw is! Map) return const [];
-
-      final map = Map<String, dynamic>.from(raw);
-      dynamic found;
-      for (final key in keys) {
-        if (map[key] != null) {
-          found = map[key];
-          break;
-        }
-      }
-      if (found == null) return const [];
-      raw = found;
+    final threads = response.data['data'];
+    if (threads is! List) {
+      throw const FormatException('Invalid DM threads response.');
     }
 
-    return const [];
+    return threads.map((thread) {
+      if (thread is! Map) {
+        throw const FormatException('Invalid DM thread in response.');
+      }
+      return threadToMessage(Map<String, dynamic>.from(thread));
+    }).toList();
+  }
+
+  /// Maps a DM thread to the message shape the chat reads: the thread's
+  /// `thread_id` becomes `id` (the id the edit and delete routes take) and its
+  /// `message` text becomes `content`. The server's own `status` is dropped,
+  /// because the chat reads a `status` as "still sending" or "failed". Every
+  /// other field (`user_id`, `username`, `created_at`, `media`, ...) is kept.
+  static Map<String, dynamic> threadToMessage(Map<String, dynamic> thread) {
+    return {
+      ...thread,
+      'id': thread['thread_id'] ?? thread['id'],
+      'content': thread['message'] ?? thread['content'] ?? '',
+    }..remove('status');
   }
 
   /// Opens (or creates) the direct message with [participantId].

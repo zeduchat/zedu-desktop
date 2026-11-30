@@ -247,7 +247,7 @@ void main() {
       container.dispose();
     });
 
-    test('names the edited message with its thread id', () async {
+    test('sends the edit to the channel route with the thread id', () async {
       notifier.messages = [
         {'id': 'local-1', 'thread_id': 't-1', 'content': 'hello'},
       ];
@@ -305,6 +305,21 @@ void main() {
       expect(saved, isTrue);
       expect(notifier.editingMessageId, isNull);
       expect(notifier.messages.single['content'], 'edited');
+    });
+
+    test('marks the message edited once the edit is saved', () async {
+      when(
+        () => mockRepository.editMessage(
+          any(),
+          content: any(named: 'content'),
+          threadId: any(named: 'threadId'),
+        ),
+      ).thenAnswer((_) async {});
+
+      expect(messageWasEdited(notifier.messages.single), isFalse);
+      await notifier.saveEdit('m1', 'edited');
+
+      expect(messageWasEdited(notifier.messages.single), isTrue);
     });
 
     test(

@@ -181,29 +181,49 @@ class _ChannelMessageListState extends ConsumerState<ChannelMessageList> {
         }
         final message = messages[index];
         // Only the sender's own, already sent messages can be changed.
-        final own = isMine(message);
-        final tile = ChannelMessageTile(
-          channelId: channelId,
-          message: message,
-          saveAction:
-              message.status == null && (message.threadId ?? message.id) != null
-              ? SaveLaterButton(
-                  channelId: channelId,
-                  threadId: message.threadId ?? message.id!,
-                )
-              : null,
-          onRetry: message.id != null
-              ? () => ref
-                    .read(chatHistoryProvider(channelId))
-                    .retryMessage(message.id!)
-              : null,
-          onEdit: own
-              ? () => _editChannelMessage(context, ref, channelId, message)
-              : null,
-          onDelete: own
-              ? () => _deleteChannelMessage(context, ref, channelId, message)
-              : null,
-        );
+        final own = !message.isSystem && isMine(message);
+        final tile = message.isSystem
+            ? ChannelSystemNotice(
+                message: message,
+                onMentionTap: (person) {
+                  final userId = person.userId;
+                  if (userId == null) return;
+                  openMemberChat(
+                    context,
+                    ref,
+                    OrgMember(id: userId, username: person.text),
+                  );
+                },
+              )
+            : ChannelMessageTile(
+                channelId: channelId,
+                message: message,
+                saveAction:
+                    message.status == null &&
+                        (message.threadId ?? message.id) != null
+                    ? SaveLaterButton(
+                        channelId: channelId,
+                        threadId: message.threadId ?? message.id!,
+                      )
+                    : null,
+                onRetry: message.id != null
+                    ? () => ref
+                          .read(chatHistoryProvider(channelId))
+                          .retryMessage(message.id!)
+                    : null,
+                onEdit: own
+                    ? () =>
+                          _editChannelMessage(context, ref, channelId, message)
+                    : null,
+                onDelete: own
+                    ? () => _deleteChannelMessage(
+                        context,
+                        ref,
+                        channelId,
+                        message,
+                      )
+                    : null,
+              );
         // Newest first, so the next index is the older neighbour. A day
         // starts at the oldest message or where the older one is another day.
         final time = message.createdAt;
@@ -414,6 +434,11 @@ class _OlderMessagesFooter extends ConsumerWidget {
   }
 }
 
+/// The text of a channel message as people read it, without the Markdown
+/// marks, for "Copy text".
+String channelMessagePlainText(String text) =>
+    buildInlineMarkdownSpan(text, const TextStyle()).toPlainText();
+
 class ChannelMessageTile extends ConsumerStatefulWidget {
   const ChannelMessageTile({
     super.key,
@@ -551,10 +576,20 @@ class _ChannelMessageTileState extends ConsumerState<ChannelMessageTile> {
                                   color: colors.textSecondary,
                                 ),
                               ),
+                            if (_message.edited)
+                              TextSpan(
+                                text: '  (edited)',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.normal,
+                                  color: colors.textHint,
+                                ),
+                              ),
                           ],
                         ),
                       ),
                     ),
+                    ?widget.saveAction,
                     if (widget.onEdit != null || widget.onDelete != null)
                       _OwnMessageMenu(
                         onEdit: widget.onEdit,
@@ -567,12 +602,39 @@ class _ChannelMessageTileState extends ConsumerState<ChannelMessageTile> {
                   ReportMessageMenu(
                     senderName: _message.senderName,
                     messageText: _message.text,
+                    copyText: channelMessagePlainText(_message.text),
                     child: MessageLinkScope(
                       builder: (context, links) => SelectableText.rich(
+                        // On desktop a right-click opens the text's own menu
+                        // (Select all, Copy), so "Copy text" is added to it.
+                        contextMenuBuilder: (context, editableTextState) =>
+                            AdaptiveTextSelectionToolbar.buttonItems(
+                              anchors: editableTextState.contextMenuAnchors,
+                              buttonItems: [
+                                ContextMenuButtonItem(
+                                  label: 'Copy text',
+                                  onPressed: () {
+                                    editableTextState.hideToolbar();
+                                    copyMessageText(
+                                      this.context,
+                                      channelMessagePlainText(_message.text),
+                                    );
+                                  },
+                                ),
+                                ...editableTextState.contextMenuButtonItems,
+                              ],
+                            ),
                         buildInlineMarkdownSpan(
                           _message.text,
                           TextStyle(fontSize: 15, color: colors.textPrimary),
                           plainText: links.span,
+                          mentions: MentionHighlight(
+                            colors: colors,
+                            // Only a message with an @ needs the user.
+                            selfUsername: _message.text.contains('@')
+                                ? ref.watch(authNotifierProvider).user?.username
+                                : null,
+                          ),
                         ),
                       ),
                     ),

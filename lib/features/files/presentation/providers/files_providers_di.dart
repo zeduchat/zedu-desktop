@@ -2,7 +2,10 @@ import 'package:zedu/core/core.dart';
 import 'package:zedu/features/features.dart';
 
 final filesRemoteDataSourceProvider = Provider<FilesRemoteDataSource>(
-  (ref) => FilesRemoteDataSourceImpl(apiBaseService: locator<ApiBaseService>()),
+  (ref) => FilesRemoteDataSourceImpl(
+    apiBaseService: locator<ApiBaseService>(),
+    config: locator<AppConfig>(),
+  ),
 );
 
 final filesRepositoryProvider = Provider<FilesRepository>(
@@ -51,6 +54,11 @@ final fileDeletionsProvider =
 final fileRenamesProvider = NotifierProvider<FileRenamesNotifier, Set<String>>(
   FileRenamesNotifier.new,
 );
+
+final folderRenamesProvider =
+    NotifierProvider<FolderRenamesNotifier, Set<String>>(
+      FolderRenamesNotifier.new,
+    );
 
 final fileMovesProvider = NotifierProvider<FileMovesNotifier, Set<String>>(
   FileMovesNotifier.new,

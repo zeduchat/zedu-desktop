@@ -41,6 +41,7 @@ class _SidebarChannelListState extends ConsumerState<SidebarChannelList> {
 
     Widget item(Channel channel) => _SidebarChannelItem(
       label: channel.name,
+      unreadCount: channel.unreadCount,
       isPrivate: channel.isPrivate,
       selected:
           activeChat.type == ActiveChatType.channel &&
@@ -49,6 +50,8 @@ class _SidebarChannelListState extends ConsumerState<SidebarChannelList> {
       onTap: () => ref
           .read(activeChatProvider.notifier)
           .selectChannel(channel.name, channelId: channel.id),
+      onSecondaryTap: (position) =>
+          showChannelRowMenu(context, ref, channel, position),
     );
 
     return ConstrainedBox(
@@ -140,21 +143,29 @@ class _PrivateHeading extends StatelessWidget {
 
 class _SidebarChannelItem extends StatelessWidget {
   final String label;
+  final int unreadCount;
   final bool isPrivate;
   final bool selected;
   final VoidCallback onTap;
 
+  /// Called with the global position of a right-click on the row.
+  final ValueChanged<Offset> onSecondaryTap;
+
   const _SidebarChannelItem({
     required this.label,
+    required this.unreadCount,
     required this.isPrivate,
     required this.selected,
     required this.onTap,
+    required this.onSecondaryTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final colors = context.colors;
     final borderRadius = BorderRadius.circular(6);
+    // The open channel is being read, so it never shows a badge.
+    final hasUnread = unreadCount > 0 && !selected;
 
     final markColor = selected
         ? colors.accent
@@ -173,6 +184,7 @@ class _SidebarChannelItem extends StatelessWidget {
           borderRadius: borderRadius,
           hoverColor: colors.onPrimary.withValues(alpha: 0.06),
           onTap: onTap,
+          onSecondaryTapUp: (details) => onSecondaryTap(details.globalPosition),
           child: Stack(
             children: [
               if (selected)
@@ -213,7 +225,7 @@ class _SidebarChannelItem extends StatelessWidget {
                         ),
                       ),
                     const SizedBox(width: 12),
-                    Flexible(
+                    Expanded(
                       child: Text(
                         label,
                         maxLines: 1,
@@ -221,10 +233,39 @@ class _SidebarChannelItem extends StatelessWidget {
                         style: TextStyle(
                           color: colors.onPrimary,
                           fontSize: 15,
-                          fontWeight: selected ? FontWeight.w600 : null,
+                          fontWeight: selected || hasUnread
+                              ? FontWeight.w600
+                              : null,
                         ),
                       ),
                     ),
+                    if (hasUnread) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        key: const Key('sidebar-channel-unread-badge'),
+                        constraints: const BoxConstraints(
+                          minWidth: 20,
+                          minHeight: 20,
+                        ),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.accent,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          unreadCount.unreadBadgeText,
+                          style: TextStyle(
+                            color: colors.textPrimary,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),

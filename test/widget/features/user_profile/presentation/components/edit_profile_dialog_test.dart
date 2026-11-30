@@ -448,4 +448,28 @@ void main() {
       expect(find.text('Edit your profile'), findsNothing);
     });
   });
+
+  testWidgets('photo buttons are disabled without a photo save handler', (
+    tester,
+  ) async {
+    await openDialog(tester, (_) async => null);
+
+    for (final label in ['Upload photo', 'Remove photo']) {
+      final button = find.ancestor(
+        of: find.text(label),
+        matching: find.byWidgetPredicate((w) => w is TextButton),
+      );
+      expect(button, findsOneWidget, reason: label);
+      expect(
+        tester.widget<TextButton>(button).onPressed,
+        isNull,
+        reason: '$label should be disabled',
+      );
+    }
+
+    // Tapping a disabled button keeps the dialog open and does nothing.
+    await tester.tap(find.text('Upload photo'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.byType(Dialog), findsOneWidget);
+  });
 }

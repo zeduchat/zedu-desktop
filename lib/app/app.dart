@@ -21,7 +21,7 @@ class App extends ConsumerWidget {
       darkTheme: reduceMotion
           ? AppTheme.dark.copyWith(pageTransitionsTheme: noPageTransitions)
           : AppTheme.dark,
-      themeMode: ThemeMode.system,
+      themeMode: ref.watch(appThemeModeProvider),
       routerConfig: AppRouter.router,
       builder: (context, child) => ReduceMotionScope(
         reduceMotion: reduceMotion,
