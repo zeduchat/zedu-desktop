@@ -49,6 +49,63 @@ void main() {
     if (locator.isRegistered<AppConfig>()) locator.unregister<AppConfig>();
   });
 
+  testWidgets('group chat header shows current member count', (tester) async {
+    final repository = MockDmRepository();
+    when(
+      () => repository.getMessages(any(), page: any(named: 'page')),
+    ).thenAnswer((_) => Completer<List<Map<String, dynamic>>>().future);
+    final storage = MockSecureStorageService();
+    when(() => storage.readData(any())).thenAnswer((_) async => null);
+
+    Widget buildChat(List<DmParticipant> participants) {
+      return ProviderScope(
+        overrides: [
+          authNotifierProvider.overrideWith(FakeAuthNotifier.new),
+          dmRepositoryProvider.overrideWithValue(repository),
+          dmDraftStoreProvider.overrideWith(
+            (ref) => DmDraftStore(storage, userId: 'u', orgId: 'o'),
+          ),
+        ],
+        child: buildTestMaterialApp(
+          Scaffold(
+            body: DmChatArea(
+              conversation: DmConversation(
+                channelId: 'group-1',
+                username: 'Project team',
+                participantId: '',
+                channelType: 'group_dm',
+                previewMessage: '',
+                participants: participants,
+                unreadCount: 0,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(
+      buildChat([
+        DmParticipant(userId: '1', username: 'Ada', email: ''),
+        DmParticipant(userId: '2', username: 'Grace', email: ''),
+        DmParticipant(userId: '3', username: 'Alan', email: ''),
+      ]),
+    );
+    await tester.pump();
+
+    expect(find.text('3 members'), findsOneWidget);
+
+    await tester.pumpWidget(
+      buildChat([
+        DmParticipant(userId: '1', username: 'Ada', email: ''),
+        DmParticipant(userId: '2', username: 'Grace', email: ''),
+      ]),
+    );
+    await tester.pump();
+
+    expect(find.text('2 members'), findsOneWidget);
+  });
+
   testWidgets('DmChatArea header has no test notification button', (
     tester,
   ) async {

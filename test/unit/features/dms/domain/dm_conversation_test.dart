@@ -10,6 +10,56 @@ Map<String, dynamic> _json({String? lastReadAt}) => {
 };
 
 void main() {
+  group('DmConversation member count', () {
+    test('counts participants only for group conversations', () {
+      final group = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+          {'user_id': '3', 'username': 'Alan'},
+        ],
+      });
+      final directMessage = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+        ],
+      });
+
+      expect(group.isGroupConversation, isTrue);
+      expect(group.memberCount, 3);
+      expect(directMessage.isGroupConversation, isFalse);
+      expect(directMessage.memberCount, 0);
+    });
+
+    test('uses the latest participants after a conversation refresh', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+          {'user_id': '3', 'username': 'Alan'},
+        ],
+      });
+      final refreshedConversation = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+        ],
+      });
+
+      expect(conversation.memberCount, 3);
+      expect(refreshedConversation.memberCount, 2);
+    });
+  });
+
   group('DmConversation.lastReadAt', () {
     test('treats the Go zero timestamp as no activity', () {
       final conversation = DmConversation.fromJson(

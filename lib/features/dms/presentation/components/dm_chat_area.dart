@@ -1094,36 +1094,54 @@ class _DmChatHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          if (isOwnSpace)
-            RichText(
-              text: TextSpan(
-                style: TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w500,
-                  color: colors.textPrimary,
-                ),
-                children: [
-                  TextSpan(text: conversation.displayName),
-                  TextSpan(
-                    text: ' (you)',
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isOwnSpace)
+                  RichText(
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    text: TextSpan(
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w500,
+                        color: colors.textPrimary,
+                      ),
+                      children: [
+                        TextSpan(text: conversation.displayName),
+                        TextSpan(
+                          text: ' (you)',
+                          style: TextStyle(
+                            color: colors.textHint,
+                            fontWeight: FontWeight.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Text(
+                    conversation.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: colors.textHint,
-                      fontWeight: FontWeight.normal,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                      color: colors.textPrimary,
                     ),
                   ),
-                ],
-              ),
-            )
-          else
-            Text(
-              conversation.displayName,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: colors.textPrimary,
-              ),
+                if (conversation.isGroupConversation)
+                  Text(
+                    '${conversation.memberCount} ${conversation.memberCount == 1 ? 'member' : 'members'}',
+                    style: TextStyle(fontSize: 11, color: colors.textHint),
+                  ),
+              ],
             ),
-          const Spacer(),
+          ),
+          const SizedBox(width: 8),
           Consumer(
             builder: (context, ref, child) {
               return InkWell(
