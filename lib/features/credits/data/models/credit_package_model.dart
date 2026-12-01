@@ -21,10 +21,18 @@ class CreditPackageModel extends CreditPackage {
       id: json['id'] as String? ?? '',
       name: json['name'] as String? ?? '',
       description: json['description'] as String? ?? '',
-      price: (json['price'] as num?)?.toInt() ?? 0,
-      credits: (json['credits'] as num?)?.toInt() ?? 0,
+      price: _parseInt(json['price']),
+      credits: _parseInt(json['credits']),
       benefits: benefits,
       planSlug: json['plan_slug'] as String? ?? json['slug'] as String?,
     );
+  }
+
+  /// Reads an int from a JSON number or a numeric string, such as 500 or "500".
+  /// Anything else (null, empty or non-numeric text) becomes 0.
+  static int _parseInt(Object? value) {
+    if (value is num) return value.toInt();
+    if (value is String) return num.tryParse(value.trim())?.toInt() ?? 0;
+    return 0;
   }
 }
