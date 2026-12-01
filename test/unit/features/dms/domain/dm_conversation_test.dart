@@ -10,6 +10,62 @@ Map<String, dynamic> _json({String? lastReadAt}) => {
 };
 
 void main() {
+  group('DmConversation presence', () {
+    test('parses top-level participant presence fields', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'participant_online': true,
+        'participant_is_deactivated': false,
+      });
+
+      expect(conversation.participantOnline, isTrue);
+      expect(conversation.participantDeactivated, isFalse);
+    });
+
+    test('parses presence from matching participants', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'participants': [
+          {'user_id': 'someone-else', 'username': 'Other', 'is_online': true},
+          {
+            'user_id': 'user-1',
+            'username': 'Ada',
+            'is_online': false,
+            'is_deactivated': true,
+          },
+        ],
+      });
+
+      expect(conversation.participantOnline, isFalse);
+      expect(conversation.participantDeactivated, isTrue);
+    });
+
+    test('preserves presence when creating a latest-message copy', () {
+      final conversation = DmConversation(
+        channelId: 'dm-1',
+        username: 'Ada',
+        participantId: 'user-1',
+        participantOnline: true,
+        participantDeactivated: false,
+        previewMessage: 'old',
+        unreadCount: 0,
+      );
+
+      final updated = conversation.withLatestMessage(
+        DmPreviewThread(
+          threadId: 'thread-1',
+          message: 'new',
+          userId: 'user-1',
+          username: 'Ada',
+          createdAt: DateTime(2026),
+        ),
+      );
+
+      expect(updated.participantOnline, isTrue);
+      expect(updated.participantDeactivated, isFalse);
+    });
+  });
+
   group('DmConversation.lastReadAt', () {
     test('treats the Go zero timestamp as no activity', () {
       final conversation = DmConversation.fromJson(

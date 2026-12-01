@@ -52,6 +52,8 @@ DmConversation buildConversation({
   String previewMessage = 'See you at standup',
   int unreadCount = 0,
   String? avatarUrl,
+  bool participantOnline = false,
+  bool participantDeactivated = false,
 }) {
   return DmConversation(
     channelId: channelId,
@@ -60,6 +62,8 @@ DmConversation buildConversation({
     previewMessage: previewMessage,
     unreadCount: unreadCount,
     avatarUrl: avatarUrl,
+    participantOnline: participantOnline,
+    participantDeactivated: participantDeactivated,
   );
 }
 
@@ -99,6 +103,29 @@ TextStyle textStyleOf(WidgetTester tester, String text) {
 void main() {
   final selectedFill = _palette.onPrimary.withValues(alpha: 0.16);
   final hoverFill = _palette.onPrimary.withValues(alpha: 0.06);
+
+  testWidgets('presence dot distinguishes active and inactive users', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      buildTileUnderTest(buildConversation(participantOnline: true)),
+    );
+    var dot = tester.widget<PresenceDot>(find.byType(PresenceDot));
+    expect(dot.online, isTrue);
+
+    await tester.pumpWidget(
+      buildTileUnderTest(buildConversation(participantOnline: false)),
+    );
+    dot = tester.widget<PresenceDot>(find.byType(PresenceDot));
+    expect(dot.online, isFalse);
+  });
+
+  testWidgets('deactivated users do not show presence', (tester) async {
+    await tester.pumpWidget(
+      buildTileUnderTest(buildConversation(participantDeactivated: true)),
+    );
+    expect(find.byType(PresenceDot), findsNothing);
+  });
 
   testWidgets('read and unread rows have distinct emphasis', (tester) async {
     await tester.pumpWidget(buildTileUnderTest(buildConversation()));

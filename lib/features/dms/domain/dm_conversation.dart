@@ -5,6 +5,8 @@ class DmConversation {
   final String? participantEmail;
   final String? avatarUrl;
   final String? defaultAvatarUrl;
+  final bool participantOnline;
+  final bool participantDeactivated;
   final String channelType;
   final bool isFavourite;
   final int threadCount;
@@ -22,6 +24,8 @@ class DmConversation {
     this.participantEmail,
     this.avatarUrl,
     this.defaultAvatarUrl,
+    this.participantOnline = false,
+    this.participantDeactivated = false,
     this.channelType = 'dm',
     this.isFavourite = false,
     this.threadCount = 0,
@@ -71,6 +75,8 @@ class DmConversation {
     participantEmail: participantEmail,
     avatarUrl: avatarUrl,
     defaultAvatarUrl: defaultAvatarUrl,
+    participantOnline: participantOnline,
+    participantDeactivated: participantDeactivated,
     channelType: channelType,
     isFavourite: isFavourite,
     threadCount: threadCount,
@@ -95,6 +101,16 @@ class DmConversation {
             .whereType<Map<String, dynamic>>()
             .map(DmParticipant.fromJson)
             .toList();
+    final participantId = json['participant_id'] as String? ?? '';
+    DmParticipant? matchingParticipant;
+    for (final participant in participantsList) {
+      if (participant.userId == participantId) {
+        matchingParticipant = participant;
+        break;
+      }
+    }
+    bool valueAsBool(dynamic value) =>
+        value == true || value == 'true' || value == 1 || value == '1';
 
     return DmConversation(
       channelId: json['channel_id'] as String? ?? '',
@@ -103,6 +119,20 @@ class DmConversation {
       participantEmail: json['participant_email'] as String?,
       avatarUrl: _nonEmpty(json['avatar_url']),
       defaultAvatarUrl: _nonEmpty(json['default_avatar_url']),
+      participantOnline:
+          matchingParticipant?.online ??
+          valueAsBool(
+            json['participant_online'] ??
+                json['participant_is_online'] ??
+                json['online'],
+          ),
+      participantDeactivated:
+          matchingParticipant?.deactivated ??
+          valueAsBool(
+            json['participant_deactivated'] ??
+                json['participant_is_deactivated'] ??
+                json['is_deactivated'],
+          ),
       channelType: json['channel_type'] as String? ?? 'dm',
       isFavourite: json['is_favourite'] as bool? ?? false,
       threadCount: json['thread_count'] as int? ?? 0,
@@ -173,6 +203,8 @@ class DmParticipant {
   final String? avatarUrl;
   final String? defaultAvatarUrl;
   final String userType;
+  final bool online;
+  final bool deactivated;
 
   DmParticipant({
     required this.userId,
@@ -181,9 +213,16 @@ class DmParticipant {
     this.avatarUrl,
     this.defaultAvatarUrl,
     this.userType = 'user',
+    this.online = false,
+    this.deactivated = false,
   });
 
   factory DmParticipant.fromJson(Map<String, dynamic> json) {
+    bool flag(List<String> keys) => keys.any((key) {
+      final value = json[key];
+      return value == true || value == 'true' || value == 1 || value == '1';
+    });
+
     return DmParticipant(
       userId: json['user_id'] as String? ?? '',
       username: json['username'] as String? ?? '',
@@ -191,6 +230,8 @@ class DmParticipant {
       avatarUrl: json['avatar_url'] as String?,
       defaultAvatarUrl: json['default_avatar_url'] as String?,
       userType: json['user_type'] as String? ?? 'user',
+      online: flag(['online', 'is_online', 'active']),
+      deactivated: flag(['deactivated', 'is_deactivated']),
     );
   }
 }

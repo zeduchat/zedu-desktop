@@ -49,6 +49,76 @@ void main() {
     if (locator.isRegistered<AppConfig>()) locator.unregister<AppConfig>();
   });
 
+  testWidgets('chat header distinguishes active and inactive participants', (
+    tester,
+  ) async {
+    final repository = MockDmRepository();
+    when(
+      () => repository.getMessages(any(), page: any(named: 'page')),
+    ).thenAnswer((_) async => []);
+    final storage = MockSecureStorageService();
+    when(() => storage.readData(any())).thenAnswer((_) async => null);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authNotifierProvider.overrideWith(FakeSignedInAuthNotifier.new),
+          dmRepositoryProvider.overrideWithValue(repository),
+          dmDraftStoreProvider.overrideWith(
+            (ref) => DmDraftStore(storage, userId: 'user-1', orgId: 'org-1'),
+          ),
+        ],
+        child: buildTestMaterialApp(
+          Scaffold(
+            body: DmChatArea(
+              conversation: DmConversation(
+                channelId: 'channel-1',
+                username: 'Ada',
+                participantId: 'user-2',
+                participantOnline: true,
+                previewMessage: '',
+                unreadCount: 0,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Active'), findsOneWidget);
+    expect(find.byType(PresenceDot), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authNotifierProvider.overrideWith(FakeSignedInAuthNotifier.new),
+          dmRepositoryProvider.overrideWithValue(repository),
+          dmDraftStoreProvider.overrideWith(
+            (ref) => DmDraftStore(storage, userId: 'user-1', orgId: 'org-1'),
+          ),
+        ],
+        child: buildTestMaterialApp(
+          Scaffold(
+            body: DmChatArea(
+              conversation: DmConversation(
+                channelId: 'channel-1',
+                username: 'Ada',
+                participantId: 'user-2',
+                participantOnline: false,
+                previewMessage: '',
+                unreadCount: 0,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Inactive'), findsOneWidget);
+  });
+
   testWidgets('DmChatArea header has no test notification button', (
     tester,
   ) async {

@@ -1075,23 +1075,37 @@ class _DmChatHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: colors.primary,
-            foregroundImage: conversation.effectiveAvatarUrl != null
-                ? NetworkImage(conversation.effectiveAvatarUrl!)
-                : null,
-            onForegroundImageError: conversation.effectiveAvatarUrl != null
-                ? ignoreAvatarError
-                : null,
-            child: Text(
-              participantInitial,
-              style: const TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 13,
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              CircleAvatar(
+                radius: 20,
+                backgroundColor: colors.primary,
+                foregroundImage: conversation.effectiveAvatarUrl != null
+                    ? NetworkImage(conversation.effectiveAvatarUrl!)
+                    : null,
+                onForegroundImageError: conversation.effectiveAvatarUrl != null
+                    ? ignoreAvatarError
+                    : null,
+                child: Text(
+                  participantInitial,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                ),
               ),
-            ),
+              if (!isOwnSpace && !conversation.participantDeactivated)
+                Positioned(
+                  right: -3,
+                  bottom: -3,
+                  child: PresenceDot(
+                    online: conversation.participantOnline,
+                    size: 12,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(width: 12),
           if (isOwnSpace)
@@ -1115,13 +1129,40 @@ class _DmChatHeader extends StatelessWidget {
               ),
             )
           else
-            Text(
-              conversation.displayName,
-              style: TextStyle(
-                fontSize: 15,
-                fontWeight: FontWeight.w500,
-                color: colors.textPrimary,
-              ),
+            Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  conversation.displayName,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w500,
+                    color: colors.textPrimary,
+                  ),
+                ),
+                if (!conversation.participantDeactivated)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      conversation.participantOnline ? 'Active' : 'Inactive',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: conversation.participantOnline
+                            ? colors.presenceActive
+                            : colors.textHint,
+                      ),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 1),
+                    child: Text(
+                      'Deactivated',
+                      style: TextStyle(fontSize: 11, color: colors.textHint),
+                    ),
+                  ),
+              ],
             ),
           const Spacer(),
           Consumer(
