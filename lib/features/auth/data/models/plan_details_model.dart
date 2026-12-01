@@ -87,13 +87,18 @@ class PlanDetailsModel {
       transcriptAvailable: json['transcript_available'] as bool? ?? false,
       advancedControls: json['advanced_controls'] as bool? ?? false,
       advancedControlsUser: json['advanced_controls_user'] as bool? ?? false,
-      createdAt: DateTime.parse(
-        json['created_at'] as String? ?? '0001-01-01T00:00:00Z',
-      ),
+      createdAt: _parseDate(json['created_at']),
       credits: (json['credits'] as num?)?.toInt() ?? 0,
-      updatedAt: DateTime.parse(
-        json['updated_at'] as String? ?? '0001-01-01T00:00:00Z',
-      ),
+      updatedAt: _parseDate(json['updated_at']),
     );
   }
+}
+
+/// Parses an ISO-8601 date from JSON. Null, empty or malformed values fall
+/// back to 0001-01-01T00:00:00Z, the default this model already used for
+/// missing dates.
+DateTime _parseDate(Object? value) {
+  final fallback = DateTime.utc(1);
+  if (value is! String) return fallback;
+  return DateTime.tryParse(value.trim()) ?? fallback;
 }
