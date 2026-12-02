@@ -30,6 +30,9 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
   String _searchQuery = '';
   bool _showArchived = false;
 
+  /// An unjoined channel opened for inspection. Selecting it never joins.
+  Channel? _previewChannel;
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -48,13 +51,52 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
     );
   }
 
+  /// Opens [channel] in the chat pane without changing membership.
+  void _viewChannel(Channel channel) {
+    setState(() => _previewChannel = null);
+    ref
+        .read(activeChatProvider.notifier)
+        .selectChannel(channel.name, channelId: channel.id);
+  }
+
+  /// Joins only when the user presses Join, then opens the conversation.
+  Future<void> _joinChannel(Channel channel) async {
+    final workspaceId = ref.read(currentOrgIdProvider);
+    final result = await ref
+        .read(channelProvider.notifier)
+        .joinChannel(channel.id);
+    if (result is Success<void> &&
+        mounted &&
+        ref.read(currentOrgIdProvider) == workspaceId) {
+      _viewChannel(channel);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final workspaceId = ref.watch(currentOrgIdProvider);
+    ref.listen(currentOrgIdProvider, (_, _) {
+      setState(() => _previewChannel = null);
+    });
     final channelState = ref.watch(channelProvider);
     final colors = context.colors;
     final textTheme = context.textTheme;
 
-    final channels = channelState.value ?? const <Channel>[];
+    final channels = (channelState.value ?? const <Channel>[])
+        .where(
+          (channel) =>
+              channel.organisationId.isEmpty ||
+              channel.organisationId == workspaceId,
+        )
+        .toList();
+    final preview = channels
+        .where(
+          (channel) =>
+              channel.id == _previewChannel?.id &&
+              !channel.hasAccess &&
+              !channel.archived,
+        )
+        .firstOrNull;
     final filteredChannels = filterChannels(channels, _searchQuery);
 
     return Column(
@@ -86,7 +128,10 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
           padding: const EdgeInsets.symmetric(horizontal: 24.0),
           child: TextField(
             controller: _searchController,
-            onChanged: (val) => setState(() => _searchQuery = val.trim()),
+            onChanged: (val) => setState(() {
+              _searchQuery = val.trim();
+              _previewChannel = null;
+            }),
             decoration: InputDecoration(
               hintText: 'Search channels',
               prefixIcon: Icon(Icons.search, color: colors.textHint),
@@ -120,19 +165,27 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
               ChoiceChip(
                 label: const Text('Channels'),
                 selected: !_showArchived,
-                onSelected: (_) => setState(() => _showArchived = false),
+                onSelected: (_) => setState(() {
+                  _showArchived = false;
+                  _previewChannel = null;
+                }),
               ),
               ChoiceChip(
                 label: const Text('Archived'),
                 selected: _showArchived,
-                onSelected: (_) => setState(() => _showArchived = true),
+                onSelected: (_) => setState(() {
+                  _showArchived = true;
+                  _previewChannel = null;
+                }),
               ),
             ],
           ),
         ),
         const SizedBox(height: 16),
         Expanded(
-          child: _showArchived
+          child: preview != null
+              ? _buildChannelPreview(preview, colors, textTheme)
+              : _showArchived
               ? ArchivedChannelList(searchQuery: _searchQuery)
               : channelState.isLoading
               ? const Center(child: CircularProgressIndicator())
@@ -259,51 +312,160 @@ class _ChannelDirectoryViewState extends ConsumerState<ChannelDirectoryView> {
                               !channel.isPrivate) ...[
                             const SizedBox(width: 12),
                             OutlinedButton(
-                              onPressed: () async {
-                                final result = await ref
-                                    .read(channelProvider.notifier)
-                                    .joinChannel(channel.id);
-                                if (result is Success<void> &&
-                                    context.mounted) {
-                                  ref
-                                      .read(activeChatProvider.notifier)
-                                      .selectChannel(
-                                        channel.name,
-                                        channelId: channel.id,
-                                      );
-                                }
-                              },
+                              onPressed: () => _joinChannel(channel),
                               child: const Text('Join'),
                             ),
                           ],
                         ],
                       ),
-                      onTap: () async {
-                        if (!channel.hasAccess &&
-                            !channel.archived &&
-                            !channel.isPrivate) {
-                          final result = await ref
-                              .read(channelProvider.notifier)
-                              .joinChannel(channel.id);
-                          if (result is Success<void> && context.mounted) {
-                            ref
-                                .read(activeChatProvider.notifier)
-                                .selectChannel(
-                                  channel.name,
-                                  channelId: channel.id,
-                                );
-                          }
+                      onTap: () {
+                        if (!channel.hasAccess && !channel.archived) {
+                          // Selecting an unjoined channel only previews it.
+                          // Membership changes when the user presses Join.
+                          setState(() => _previewChannel = channel);
                           return;
                         }
-                        ref
-                            .read(activeChatProvider.notifier)
-                            .selectChannel(channel.name, channelId: channel.id);
+                        _viewChannel(channel);
                       },
                     );
                   },
                 ),
         ),
       ],
+    );
+  }
+
+  /// A read-only look at an unjoined channel. The two actions are deliberate:
+  /// View channel opens the conversation, Join changes membership.
+  Widget _buildChannelPreview(
+    Channel channel,
+    AppPalette colors,
+    TextTheme textTheme,
+  ) {
+    final topic = channel.topic?.trim() ?? '';
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: colors.background,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: colors.divider),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Back to channels',
+                      onPressed: () => setState(() => _previewChannel = null),
+                      icon: const Icon(Icons.arrow_back),
+                    ),
+                    const SizedBox(width: 4),
+                    Expanded(
+                      child: Text(
+                        'Channel preview',
+                        style: textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: colors.primaryBg,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        channel.isPrivate ? Icons.lock_outline : Icons.tag,
+                        color: colors.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        '#${channel.name}',
+                        style: textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: colors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (channel.description.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    channel.description,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+                if (topic.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    topic,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 20),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.groups_outlined,
+                      size: 18,
+                      color: colors.textSecondary,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      channel.membersCount.countLabel('member'),
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 24),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('view-channel-button'),
+                      onPressed: () => _viewChannel(channel),
+                      icon: const Icon(Icons.visibility_outlined, size: 18),
+                      label: const Text('View channel'),
+                    ),
+                    if (!channel.isPrivate)
+                      FilledButton.icon(
+                        key: const ValueKey('join-channel-preview-button'),
+                        onPressed: () => _joinChannel(channel),
+                        icon: const Icon(Icons.group_add_outlined, size: 18),
+                        label: const Text('Join'),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

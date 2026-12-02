@@ -477,7 +477,13 @@ class HomeChatArea extends ConsumerWidget {
     // Shows the channel picked in the sidebar: its messages, or the welcome
     // text while it has none.
     final chat = ref.watch(activeChatProvider);
-    final channels = ref.watch(channelProvider).value ?? const <Channel>[];
+    final workspaceId = ref.watch(currentOrgIdProvider);
+    final channels = (ref.watch(channelProvider).value ?? const <Channel>[])
+        .where(
+          (channel) =>
+              channel.organisationId.isEmpty ||
+              channel.organisationId == workspaceId,
+        );
     final channelName = chat.type == ActiveChatType.channel
         ? (chat.id ?? 'general')
         : 'general';
@@ -495,7 +501,7 @@ class HomeChatArea extends ConsumerWidget {
         }
       }
     }
-    if (selected == null) {
+    if (selected == null && pickedId == null) {
       for (final item in channels) {
         if (item.name.toLowerCase() == channelName.toLowerCase()) {
           selected = item;
@@ -504,7 +510,9 @@ class HomeChatArea extends ConsumerWidget {
       }
     }
 
-    final channelId = selected?.id ?? '';
+    final isPrivatePreview =
+        selected != null && selected.isPrivate && !selected.hasAccess;
+    final channelId = isPrivatePreview ? '' : selected?.id ?? '';
     final welcome = _buildWelcomeScreen(context, channelName);
     // Until these load, or if loading fails, the composer simply suggests nobody.
     final members = channelId.isEmpty
@@ -536,7 +544,9 @@ class HomeChatArea extends ConsumerWidget {
       children: [
         _buildChatHeader(context, channelName, selected),
         Expanded(
-          child: channelId.isEmpty
+          child: isPrivatePreview
+              ? const Center(child: Text('This channel is private.'))
+              : channelId.isEmpty
               ? welcome
               : ChannelMessageList(
                   key: ValueKey(channelId),
@@ -547,6 +557,10 @@ class HomeChatArea extends ConsumerWidget {
         ),
         if (selected?.archived == true)
           _ArchivedChannelBanner(channelName: channelName)
+        else if (isPrivatePreview || (pickedId != null && selected == null))
+          const SizedBox.shrink()
+        else if (selected != null && !selected.hasAccess)
+          _ChannelPreviewBanner(channel: selected, channelName: channelName)
         else
           DmMessageComposer(
             key: ValueKey(selected?.id ?? channelName),
@@ -615,8 +629,10 @@ class HomeChatArea extends ConsumerWidget {
               ],
             ),
           ),
-          _HeaderAction(icon: Icons.headphones_outlined, label: 'Start Buzz'),
-          const SizedBox(width: 12),
+          if (channel?.hasAccess != false) ...[
+            _HeaderAction(icon: Icons.headphones_outlined, label: 'Start Buzz'),
+            const SizedBox(width: 12),
+          ],
           // The same count the channel directory shows, so the two agree.
           if (channel != null)
             Row(
@@ -638,7 +654,7 @@ class HomeChatArea extends ConsumerWidget {
           else
             Icon(Icons.person_outline, size: 20, color: colors.textHint),
           const SizedBox(width: 8),
-          if (channel == null)
+          if (channel == null || !channel.hasAccess)
             Icon(Icons.more_vert, color: colors.textHint)
           else
             _ChannelHeaderMenu(channel: channel),
@@ -703,6 +719,66 @@ class _ArchivedChannelBanner extends StatelessWidget {
               '#$channelName is archived and read-only.',
               style: TextStyle(fontSize: 14, color: colors.textSecondary),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Replaces the composer while an unjoined channel is open. Viewing it never
+/// changes membership; only pressing Join does.
+class _ChannelPreviewBanner extends ConsumerWidget {
+  const _ChannelPreviewBanner({
+    required this.channel,
+    required this.channelName,
+  });
+
+  final Channel channel;
+  final String channelName;
+
+  Future<void> _join(BuildContext context, WidgetRef ref) async {
+    final result = await ref
+        .read(channelProvider.notifier)
+        .joinChannel(channel.id);
+    if (!context.mounted || result is Success<void>) return;
+
+    AppToastService.showWith(
+      Overlay.of(context, rootOverlay: true),
+      type: AppToastType.error,
+      message: 'Could not join #$channelName. Please try again.',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final colors = context.colors;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+      decoration: BoxDecoration(
+        border: Border(top: BorderSide(color: colors.divider)),
+        color: colors.primaryBg,
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.visibility_outlined,
+            size: 18,
+            color: colors.textSecondary,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              '#$channelName is a preview. Join to post messages.',
+              style: TextStyle(fontSize: 14, color: colors.textSecondary),
+            ),
+          ),
+          const SizedBox(width: 12),
+          FilledButton(
+            key: const ValueKey('join-channel-preview-button'),
+            onPressed: () => _join(context, ref),
+            child: const Text('Join'),
           ),
         ],
       ),
