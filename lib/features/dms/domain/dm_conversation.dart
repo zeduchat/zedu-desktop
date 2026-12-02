@@ -1,3 +1,5 @@
+import 'package:zedu/core/core.dart';
+
 class DmConversation {
   final String channelId;
   final String username;
@@ -96,43 +98,49 @@ class DmConversation {
         .toList();
 
     final rawParticipants = json['participants'];
-    final participantsList =
+    final participants =
         (rawParticipants is List ? rawParticipants : const <dynamic>[])
-            .whereType<Map<String, dynamic>>()
-            .map(DmParticipant.fromJson)
-            .toList();
+            .whereType<Map<String, dynamic>>();
     final participantId = json['participant_id'] as String? ?? '';
-    DmParticipant? matchingParticipant;
-    for (final participant in participantsList) {
-      if (participant.userId == participantId) {
+    Map<String, dynamic>? matchingParticipant;
+    final participantsList = <DmParticipant>[];
+    for (final participant in participants) {
+      participantsList.add(DmParticipant.fromJson(participant));
+      if (matchingParticipant == null &&
+          participant['user_id'] == participantId) {
         matchingParticipant = participant;
-        break;
       }
     }
-    bool valueAsBool(dynamic value) =>
-        value == true || value == 'true' || value == 1 || value == '1';
+    final matchingOnline = matchingParticipant == null
+        ? null
+        : readPresenceFlag(matchingParticipant, onlinePresenceKeys);
+    final matchingDeactivated = matchingParticipant == null
+        ? null
+        : readPresenceFlag(matchingParticipant, deactivatedPresenceKeys);
 
     return DmConversation(
       channelId: json['channel_id'] as String? ?? '',
       username: json['username'] as String? ?? '',
-      participantId: json['participant_id'] as String? ?? '',
+      participantId: participantId,
       participantEmail: json['participant_email'] as String?,
       avatarUrl: _nonEmpty(json['avatar_url']),
       defaultAvatarUrl: _nonEmpty(json['default_avatar_url']),
       participantOnline:
-          matchingParticipant?.online ??
-          valueAsBool(
-            json['participant_online'] ??
-                json['participant_is_online'] ??
-                json['online'],
-          ),
+          matchingOnline ??
+          readPresenceFlag(json, const [
+            'participant_online',
+            'participant_is_online',
+            ...onlinePresenceKeys,
+          ]) ??
+          false,
       participantDeactivated:
-          matchingParticipant?.deactivated ??
-          valueAsBool(
-            json['participant_deactivated'] ??
-                json['participant_is_deactivated'] ??
-                json['is_deactivated'],
-          ),
+          matchingDeactivated ??
+          readPresenceFlag(json, const [
+            'participant_deactivated',
+            'participant_is_deactivated',
+            ...deactivatedPresenceKeys,
+          ]) ??
+          false,
       channelType: json['channel_type'] as String? ?? 'dm',
       isFavourite: json['is_favourite'] as bool? ?? false,
       threadCount: json['thread_count'] as int? ?? 0,
@@ -218,11 +226,6 @@ class DmParticipant {
   });
 
   factory DmParticipant.fromJson(Map<String, dynamic> json) {
-    bool flag(List<String> keys) => keys.any((key) {
-      final value = json[key];
-      return value == true || value == 'true' || value == 1 || value == '1';
-    });
-
     return DmParticipant(
       userId: json['user_id'] as String? ?? '',
       username: json['username'] as String? ?? '',
@@ -230,8 +233,8 @@ class DmParticipant {
       avatarUrl: json['avatar_url'] as String?,
       defaultAvatarUrl: json['default_avatar_url'] as String?,
       userType: json['user_type'] as String? ?? 'user',
-      online: flag(['online', 'is_online', 'active']),
-      deactivated: flag(['deactivated', 'is_deactivated']),
+      online: readPresenceFlag(json, onlinePresenceKeys) ?? false,
+      deactivated: readPresenceFlag(json, deactivatedPresenceKeys) ?? false,
     );
   }
 }

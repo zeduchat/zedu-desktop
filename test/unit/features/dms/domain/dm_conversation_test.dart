@@ -40,6 +40,35 @@ void main() {
       expect(conversation.participantDeactivated, isTrue);
     });
 
+    test('omitted or null participant flags fall back to top-level values', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'participant_online': '1',
+        'participant_deactivated': 1,
+        'participants': [
+          {'user_id': 'someone-else', 'online': false},
+          {'user_id': 'user-1', 'is_online': null},
+        ],
+      });
+
+      expect(conversation.participantOnline, isTrue);
+      expect(conversation.participantDeactivated, isTrue);
+    });
+
+    test('an explicit false overrides a top-level true for that flag only', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'participant_online': true,
+        'participant_is_deactivated': true,
+        'participants': [
+          {'user_id': 'user-1', 'active': '0'},
+        ],
+      });
+
+      expect(conversation.participantOnline, isFalse);
+      expect(conversation.participantDeactivated, isTrue);
+    });
+
     test('preserves presence when creating a latest-message copy', () {
       final conversation = DmConversation(
         channelId: 'dm-1',
