@@ -383,10 +383,22 @@ void main() {
       expect(message.containsKey('status'), isFalse);
     });
 
+    test('treats a null thread list as an empty conversation', () async {
+      stubThreads({'data': null});
+
+      expect(await repository.getMessages('ch-1'), isEmpty);
+    });
+
+    test('reports a response missing the thread list', () async {
+      stubThreads({});
+
+      await expectLater(repository.getMessages('ch-1'), throwsFormatException);
+    });
+
     test(
       'reports an invalid response instead of showing an empty history',
       () async {
-        stubThreads({'data': null});
+        stubThreads({'data': 'not a list'});
 
         expect(repository.getMessages('ch-1'), throwsFormatException);
       },

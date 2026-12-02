@@ -53,4 +53,51 @@ void main() {
       ),
     ).called(1);
   });
+
+  group('saved DM lookup response shapes', () {
+    const item = LaterMessage(
+      id: 'thread-1',
+      channelId: 'ch-1',
+      preview: '',
+      isDm: true,
+    );
+
+    void stubPage(Map<String, dynamic> body) {
+      when(
+        () => api.get<Map<String, dynamic>>(
+          path: '/dms/channels/ch-1/threads',
+          queryParameters: {'page': 1, 'limit': 50},
+        ),
+      ).thenAnswer((_) async => ApiResponseModel(statusCode: 200, data: body));
+    }
+
+    test(
+      'returns no match for null lists, including a nested response',
+      () async {
+        for (final body in <Map<String, dynamic>>[
+          {'data': null},
+          {
+            'data': {'messages': null},
+          },
+        ]) {
+          stubPage(body);
+          expect(await repository.locate(item, isDm: true), isNull);
+        }
+      },
+    );
+
+    test('reports a malformed or missing thread list', () async {
+      for (final body in <Map<String, dynamic>>[
+        {'data': 'not a list'},
+        {'data': <String, dynamic>{}},
+        {},
+      ]) {
+        stubPage(body);
+        await expectLater(
+          repository.locate(item, isDm: true),
+          throwsA(isA<ApiFailure>()),
+        );
+      }
+    });
+  });
 }

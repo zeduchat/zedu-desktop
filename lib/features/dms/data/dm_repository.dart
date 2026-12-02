@@ -136,6 +136,7 @@ class DmRepository {
     );
 
     final threads = response.data['data'];
+    if (threads == null && response.data.containsKey('data')) return const [];
     if (threads is! List) {
       throw const FormatException('Invalid DM threads response.');
     }
