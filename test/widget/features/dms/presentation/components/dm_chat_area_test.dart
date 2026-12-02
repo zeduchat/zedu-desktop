@@ -71,14 +71,15 @@ void main() {
         child: buildTestMaterialApp(
           Scaffold(
             body: DmChatArea(
-              conversation: DmConversation(
-                channelId: 'channel-1',
-                username: 'Ada',
-                participantId: 'user-2',
-                participantOnline: true,
-                previewMessage: '',
-                unreadCount: 0,
-              ),
+              conversation: DmConversation.fromJson({
+                'channel_id': 'channel-1',
+                'username': 'Ada',
+                'participant_id': 'user-2',
+                'participant_online': 1,
+                'participants': [
+                  {'user_id': 'user-2', 'online': null},
+                ],
+              }),
             ),
           ),
         ),

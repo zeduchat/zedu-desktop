@@ -108,13 +108,31 @@ void main() {
     tester,
   ) async {
     await tester.pumpWidget(
-      buildTileUnderTest(buildConversation(participantOnline: true)),
+      buildTileUnderTest(
+        DmConversation.fromJson({
+          'channel_id': 'channel-1',
+          'participant_id': 'ada',
+          'participant_online': '1',
+          'participants': [
+            {'user_id': 'ada'},
+          ],
+        }),
+      ),
     );
     var dot = tester.widget<PresenceDot>(find.byType(PresenceDot));
     expect(dot.online, isTrue);
 
     await tester.pumpWidget(
-      buildTileUnderTest(buildConversation(participantOnline: false)),
+      buildTileUnderTest(
+        DmConversation.fromJson({
+          'channel_id': 'channel-1',
+          'participant_id': 'ada',
+          'participant_online': true,
+          'participants': [
+            {'user_id': 'ada', 'active': '0'},
+          ],
+        }),
+      ),
     );
     dot = tester.widget<PresenceDot>(find.byType(PresenceDot));
     expect(dot.online, isFalse);
