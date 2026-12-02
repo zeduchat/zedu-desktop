@@ -1096,7 +1096,9 @@ class _DmChatHeader extends StatelessWidget {
                   ),
                 ),
               ),
-              if (!isOwnSpace && !conversation.participantDeactivated)
+              if (!isOwnSpace &&
+                  !conversation.isGroup &&
+                  !conversation.participantDeactivated)
                 Positioned(
                   right: -3,
                   bottom: -3,
@@ -1141,7 +1143,8 @@ class _DmChatHeader extends StatelessWidget {
                     color: colors.textPrimary,
                   ),
                 ),
-                if (!conversation.participantDeactivated)
+                if (!conversation.isGroup &&
+                    !conversation.participantDeactivated)
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
                     child: Text(
@@ -1154,7 +1157,7 @@ class _DmChatHeader extends StatelessWidget {
                       ),
                     ),
                   )
-                else
+                else if (!conversation.isGroup)
                   Padding(
                     padding: const EdgeInsets.only(top: 1),
                     child: Text(
@@ -1165,6 +1168,50 @@ class _DmChatHeader extends StatelessWidget {
               ],
             ),
           const Spacer(),
+          if (conversation.isGroup)
+            IconButton(
+              tooltip: 'Group members',
+              icon: const Icon(Icons.group_outlined),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('Group members'),
+                  content: SizedBox(
+                    width: 360,
+                    child: conversation.participants.isEmpty
+                        ? const Text('No member information available.')
+                        : ListView(
+                            shrinkWrap: true,
+                            children: [
+                              for (final member in conversation.participants)
+                                ListTile(
+                                  title: Text(
+                                    member.username.isNotEmpty
+                                        ? member.username
+                                        : member.email.isNotEmpty
+                                        ? member.email
+                                        : 'Unknown member',
+                                  ),
+                                  subtitle: Text(
+                                    member.deactivated
+                                        ? 'Deactivated'
+                                        : member.online
+                                        ? 'Active'
+                                        : 'Inactive',
+                                  ),
+                                ),
+                            ],
+                          ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('Close'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           Consumer(
             builder: (context, ref, child) {
               return InkWell(

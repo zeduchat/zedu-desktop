@@ -63,7 +63,7 @@ class LaterRepository {
     for (var page = 1; page <= 100; page++) {
       final response = await api.get<Map<String, dynamic>>(
         path: isDm
-            ? '/dms/channels/${item.channelId}/threads'
+            ? '/channels/${item.channelId}/messages'
             : '/threads/channels/${item.channelId}',
         queryParameters: {'page': page, 'limit': 50},
       );

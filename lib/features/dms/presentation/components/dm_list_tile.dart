@@ -135,7 +135,9 @@ class DmListTile extends ConsumerWidget {
                 ),
               ),
             ),
-            if (!isOwnSpace && !conversation.participantDeactivated)
+            if (!isOwnSpace &&
+                !conversation.isGroup &&
+                !conversation.participantDeactivated)
               Positioned(
                 right: -2,
                 bottom: -2,

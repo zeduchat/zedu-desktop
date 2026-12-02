@@ -41,6 +41,8 @@ class DmConversation {
 
   String get displayName => username.isNotEmpty ? username : 'Unknown';
 
+  bool get isGroup => channelType == 'group_dm';
+
   /// True when this is the signed-in user's own space: a DM with themselves.
   bool isOwnSpaceFor(String? userId) =>
       userId != null && userId.isNotEmpty && participantId == userId;

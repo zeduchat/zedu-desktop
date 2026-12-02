@@ -118,6 +118,53 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Inactive'), findsOneWidget);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          authNotifierProvider.overrideWith(FakeSignedInAuthNotifier.new),
+          dmRepositoryProvider.overrideWithValue(repository),
+          dmDraftStoreProvider.overrideWith(
+            (ref) => DmDraftStore(storage, userId: 'user-1', orgId: 'org-1'),
+          ),
+        ],
+        child: buildTestMaterialApp(
+          Scaffold(
+            body: DmChatArea(
+              conversation: DmConversation.fromJson({
+                'channel_id': 'channel-1',
+                'username': 'Design team',
+                'channel_type': 'group_dm',
+                'participants': [
+                  {'user_id': 'a', 'username': 'Ada', 'is_online': '1'},
+                  {'user_id': 'b', 'username': 'Bea', 'online': false},
+                  {'user_id': 'c', 'username': 'Cam', 'deactivated': 1},
+                ],
+              }),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Inactive'), findsNothing);
+    expect(find.byType(PresenceDot), findsNothing);
+    await tester.tap(find.byTooltip('Group members'));
+    await tester.pumpAndSettle();
+    for (final (name, status) in [
+      ('Ada', 'Active'),
+      ('Bea', 'Inactive'),
+      ('Cam', 'Deactivated'),
+    ]) {
+      expect(
+        find.descendant(
+          of: find.widgetWithText(ListTile, name),
+          matching: find.text(status),
+        ),
+        findsOneWidget,
+      );
+    }
   });
 
   testWidgets('DmChatArea header has no test notification button', (

@@ -138,6 +138,21 @@ void main() {
     expect(dot.online, isFalse);
   });
 
+  testWidgets('group rows do not show personal presence', (tester) async {
+    await tester.pumpWidget(
+      buildTileUnderTest(
+        DmConversation.fromJson({
+          'channel_id': 'group-1',
+          'channel_type': 'group_dm',
+          'username': 'Design team',
+          'online': true,
+        }),
+      ),
+    );
+    expect(find.text('Design team'), findsOneWidget);
+    expect(find.byType(PresenceDot), findsNothing);
+  });
+
   testWidgets('deactivated users do not show presence', (tester) async {
     await tester.pumpWidget(
       buildTileUnderTest(buildConversation(participantDeactivated: true)),
