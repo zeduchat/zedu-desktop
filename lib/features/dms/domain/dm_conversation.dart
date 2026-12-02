@@ -37,7 +37,13 @@ class DmConversation {
 
   bool get isGroupConversation => channelType.toLowerCase().contains('group');
 
-  int get memberCount => isGroupConversation ? participants.length : 0;
+  int get memberCount => isGroupConversation
+      ? participants
+            .map((member) => member.userId.trim())
+            .where((id) => id.isNotEmpty)
+            .toSet()
+            .length
+      : 0;
 
   /// True when this is the signed-in user's own space: a DM with themselves.
   bool isOwnSpaceFor(String? userId) =>

@@ -474,6 +474,23 @@ class _DmChatAreaState extends ConsumerState<DmChatArea> {
 
   @override
   Widget build(BuildContext context) {
+    final selected = widget.conversation;
+    final conversation =
+        selected.isGroupConversation && selected.channelId.isNotEmpty
+        ? ref.watch(
+                dmListProvider.select(
+                  (state) => state.value
+                      ?.where(
+                        (item) =>
+                            item.channelId == selected.channelId &&
+                            item.isGroupConversation,
+                      )
+                      .firstOrNull,
+                ),
+              ) ??
+              selected
+        : selected;
+
     final colors = context.colors;
     final isMuted = ref.watch(
       notificationSettingsProvider.select(
@@ -515,7 +532,7 @@ class _DmChatAreaState extends ConsumerState<DmChatArea> {
                     child: Column(
                       children: [
                         _DmChatHeader(
-                          conversation: widget.conversation,
+                          conversation: conversation,
                           isOwnSpace: _isOwnSpace,
                           isMuted: isMuted,
                           isPinned: isPinned,
@@ -677,7 +694,7 @@ class _DmChatAreaState extends ConsumerState<DmChatArea> {
                               : null,
                           channelId: widget.conversation.channelId,
                           draftKey: widget.conversation.conversationKey,
-                          participants: widget.conversation.participants,
+                          participants: conversation.participants,
                         ),
                       ],
                     ),

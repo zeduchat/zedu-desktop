@@ -36,6 +36,21 @@ void main() {
       expect(directMessage.memberCount, 0);
     });
 
+    test('ignores duplicate user IDs and placeholders', () {
+      final group = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1'},
+          {'user_id': '1', 'username': 'Duplicate'},
+          {'user_id': '2'},
+          {'username': 'Placeholder'},
+          {'user_id': '  '},
+        ],
+      });
+      expect(group.memberCount, 2);
+    });
+
     test('uses the latest participants after a conversation refresh', () {
       final conversation = DmConversation.fromJson({
         ..._json(),
