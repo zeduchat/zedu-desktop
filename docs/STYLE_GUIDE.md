@@ -19,8 +19,9 @@ The measurements come from the reference screenshots of a mature desktop chat cl
    - `w500` and `w600` are not part of the guide.
    - If a new style really needs another weight, add both the font file and the token in the same PR.
 5. **One body size.** Readable content (messages, list rows, menus, form fields) is 15 px. Secondary text is 13 px, and metadata is 12 px.
-6. **Rows have fixed heights.** List rows, menu items and tabs use the heights in [Components](#6-components). They don't grow from padding plus line height.
-7. **Check by screenshot.** A UI PR attaches a screenshot at 100% scaling of the changed screen beside the matching reference (see [Verification](#8-verification)).
+6. **Rows have fixed heights.** List rows, menu items and tabs use the heights in [Components](#6-components) for elements Zedu already has. They don't grow from padding plus line height.
+7. **Style only, never features.** The guide sets how existing UI looks: font size, weight, line height, spacing, padding, margins, gaps, sizes, radii, shapes, borders and colours. It never adds, removes or restructures features, screens, flows, content or copy. Examples it does not cover: new tabs, new dialogs, moving Settings into a modal, grouping messages, changing what a row shows, or rewording text. Those need their own product tickets. Where the references show a feature Zedu doesn't have, the guide ignores it.
+8. **Check by screenshot.** A UI PR attaches a screenshot at 100% scaling of the changed screen beside the matching reference (see [Verification](#8-verification)).
 
 ---
 
@@ -142,17 +143,17 @@ This is the navigation rail (Home, DMs, People and so on). It is the only rail: 
 - Default width **320** (resizable 220 to 480). Background `sidebar`. Right edge is a 1 px `divider` at 30% opacity.
 - Header row (workspace name):
   - Height 48, horizontal padding 16.
-  - Name in `title.view` (18/700), with a 16 px chevron 4 px after it.
+  - Name in `title.view` (18/900), with a 16 px chevron 4 px after it.
 - Every row has a **28 px height**, an 8 px inset from the sidebar edges, and radius 6.
   - Section header row ("Channels", "Direct messages"):
     - Layout: 6 px left padding, a 20 px icon box (disclosure caret or section icon), 6 px gap, then the label in `body` (15/400) at 70%.
-    - The trailing actions ("…", "new") are `hit.28` and appear on hover.
+    - Existing trailing actions ("…", "new") use `hit.28` boxes.
     - Sections are separated by 16 px.
   - Channel row:
     - Layout: 20 px left padding, a 20 px icon box (`#` glyph or lock), 8 px gap, then the name in `body`.
     - The trailing badge is right-aligned with 12 px right padding.
-  - DM row: the same as a channel row, with an `avatar.20` (radius 4) in the icon box and a 6 px presence dot overlapping its bottom-right.
-  - "Add channel" row: the same as a channel row. The icon box shows a 20 px `+` tile (radius 4, `onPrimary` at 20%).
+  - DM row: the same as a channel row, with an `avatar.20` (radius 4) in the icon box. Zedu's existing presence dot is 6 px and overlaps the avatar's bottom-right.
+  - "Add channel" row: the same as a channel row, with its existing `+` icon in a 20 px box (radius 4, `onPrimary` at 20%).
 - States:
   - Read: `onPrimary` 70%, regular.
   - Unread: `onPrimary` 100%, bold.
@@ -162,14 +163,15 @@ This is the navigation rail (Home, DMs, People and so on). It is the only rail: 
 
 ### 6.4 Conversation header
 
-- Two rows, with a 1 px `divider` below the second.
-- **Title row**: height **48**, horizontal padding 20.
-  - Order: a 16 px star/favourite icon, 8 px gap, the title in `title.view` (18/700) with its `#` glyph in the same style, and for DMs an `avatar.24` before the name.
-  - Right side: member avatars stack (3 × `avatar.20`, overlapping by 4) plus the count in `secondary.strong`, then `hit.28` icon buttons 4 px apart.
-- **Tab row**: height **38**, horizontal padding 20.
-  - Each tab: `icon.16`, 6 px gap, label in `secondary` (13), with 16 px between tabs.
-  - Active tab: label in `secondary.strong` plus a **2 px** underline in `primary`, flush with the header divider.
-- Call/Buzz button: a secondary button (see 6.9) at the small size: height 28, `secondary.strong` label, `icon.16`.
+This covers the header Zedu has today: one row, with no tabs added.
+
+- Height **48**, horizontal padding 20, and a 1 px `divider` below.
+- Title in `title.view` (18/900), with its `#` glyph in the same style. In DMs, the existing avatar is `avatar.24`, 8 px before the name.
+- Right-side controls (Start Buzz, member count, overflow) sit 4 px apart:
+  - Start Buzz: a small secondary button (see 6.9), height 28, `secondary.strong` label, `icon.16`.
+  - Member count: `secondary.strong`, with an `icon.16`.
+  - Overflow menu: a `hit.28` icon button.
+- Tabs: wherever Zedu shows tabs (for example in Settings or dialogs), the tab row is 38 px tall. Each tab has 16 px between tabs, a label in `secondary` (13), and an `icon.16` 6 px before the label if it has one. The active tab's label is `secondary.strong`, with a **2 px** `primary` underline.
 
 ### 6.5 Message list
 
@@ -180,38 +182,34 @@ This is the navigation rail (Home, DMs, People and so on). It is the only rail: 
   - The content column starts **8 px** after the avatar, at 20 + 36 + 8 = **64 px** from the list edge.
 - First line: the sender in `body.strong` (15/700), **8 px** gap, then the timestamp in `meta` (12) at 70%. Their baselines align.
 - Body: `body` (15/400, line height 22), starting directly under the name line with no extra gap.
-- Continuation (same sender within 5 minutes):
-  - No avatar or name. Vertical padding is 2.
-  - The time appears in `meta`, in the avatar column, on hover only.
-- Hover: row background `textPrimary` at 4%. A floating action bar sits at the top-right, 8 px from the edge: a 32 px tall card, radius 8, 1 px border, with `hit.28` buttons.
-- Mentions: an inline highlight with fill `#FFF5D1` (warning tint), radius 4 and horizontal padding 2, text in `body.strong`. Mentions of the current user use the same style.
+- Hover: row background `textPrimary` at 4%. The existing actions button ("…") is a `hit.28` icon button, 8 px from the row's right edge.
+- Mentions: Zedu already highlights them. The highlight has fill `#FFF5D1` (warning tint), radius 4 and horizontal padding 2, with text in `body.strong`.
 - **Reactions**:
   - Placement: in a row 4 px under the body, with 4 px between pills.
   - Each pill: height **24**, radius 12, horizontal padding 8. It holds a 16 px emoji, a 4 px gap and the count in `badge` (12/700).
   - Default: fill `textPrimary` at 5%, no border.
   - Reacted by me: fill `primaryBg`, 1 px `primary` border, count in `primary`.
-  - Add-reaction button: the same pill, icon only.
+  - The existing add-reaction button uses the same pill size, icon only.
 - **Date divider**:
   - A 1 px full-width `divider` line with a centred pill: height **28**, radius 14, horizontal padding 16, `secondary.strong` (13/700), white fill and a 1 px `divider` border.
-  - The pill is sticky at the top of the list while scrolling.
   - Spacing: 8 px above and below the line.
-- **System notice** ("joined the channel"): `secondary` (13) in `textSecondary`, aligned with the content column (64 px). No bubble, no avatar.
+- **System notice** ("joined the channel"): `secondary` (13) in `textSecondary`, aligned with the content column (64 px).
 
 ### 6.6 Composer
 
 - Outer margin **20** left, right and bottom.
 - Box: radius 8, 1 px border `borderOutline`. On focus the border is 1 px `primary`. Fill white.
-- Layout, top to bottom:
-  - An optional formatting toolbar row: height 36, horizontal padding 8, `hit.28` buttons with `icon.20`, 4 px apart.
-  - The text field: `body` (15), padding 12 horizontal and 8 vertical, min 1 line, max 10 lines, then it scrolls.
-  - A bottom action row: height 40, horizontal padding 8, `hit.28` buttons with `icon.20`, 4 px apart. The send button sits on the right as a 28×28 button with radius 6, `primary` fill when there is text, otherwise disabled.
-- Collapsed height (one line, no toolbar) is **80**.
-- Placeholder: "Message #channel" in `textHint`. Keyboard hints don't go in the placeholder.
+- Sizes for the composer's existing parts. This applies to every composer Zedu has (channel, DM, new message) without changing which parts each one shows:
+  - Formatting toolbar row: height 36, horizontal padding 8, `hit.28` buttons with `icon.20`, 4 px apart.
+  - Text field: `body` (15), padding 12 horizontal and 8 vertical.
+  - Bottom action row: height 40, horizontal padding 8, `hit.28` buttons with `icon.20`, 4 px apart.
+  - Send button: 28×28, radius 6, `primary` fill when enabled.
+- Placeholder text style: `body` in `textHint`. The wording isn't part of the guide.
 
 ### 6.7 DM list view
 
-- Header: height 48, horizontal padding 16, title in `title.view`, trailing controls in `secondary`.
-- Filter box: height **26**, radius 6, 1 px border, `secondary` text, margin 0 16 8.
+- Header: height 48, horizontal padding 16, title in `title.view`.
+- Filter box: height **26**, radius 6, 1 px border, `secondary` text, margin 0 16 8. Existing buttons beside it are `hit.28`.
 - Row:
   - Height **74** for a one-line preview, or 96 when the preview takes two lines. Horizontal padding 16, with a 1 px `divider` between rows.
   - `avatar.36` (radius 8), 8 px gap, then a text column:
@@ -219,18 +217,21 @@ This is the navigation rail (Home, DMs, People and so on). It is the only rail: 
     - preview in `body` at 70%, at most 2 lines
     - date in `secondary`, right-aligned on the name line
     - unread badge under the date
-- Group DM avatar: two `avatar.24`s offset diagonally by 12 px, inside the 36 px box.
 
 ### 6.8 Menus and popovers
 
-- Width **320** (workspace menu) or 240 (row and context menus). Radius 8, 1 px `divider` border, shadow `0 4 12 rgba(0,0,0,0.12)`, white fill.
-- Vertical padding 8. Items are **28 tall** with 24 px horizontal padding, in `body` (15/400).
+These are styles for the menus and popovers Zedu already has. Their contents and structure stay as they are.
+
+- Width **320** for large popovers (such as the workspace menu) or 240 for row and context menus. Radius 8, 1 px `divider` border, shadow `0 4 12 rgba(0,0,0,0.12)`, white fill.
+- Vertical padding 8. Plain text items are **28 tall** with 24 px horizontal padding, in `body` (15/400).
+- Items that hold an avatar or logo tile (such as workspace entries) are 44 tall, with a 28 px tile (radius 6), a 12 px gap and the label in `body`.
 - Hover: fill `primary` with `onPrimary` text. Destructive items use `error` text.
 - Dividers: 1 px `divider`, with 8 px vertical margin.
-- Header card (workspace): padding 16 24, a 36 px logo tile (radius 8), 12 px gap, the name in `body.strong` and the domain in `secondary`.
+- Header block (such as the current workspace): padding 16 24, a 36 px tile (radius 8), 12 px gap, the name in `body.strong` and any second line in `secondary`.
 - Autocomplete and pickers:
-  - Rows are **32 tall** with 24 px horizontal padding: `avatar.20` (radius 4), 8 px gap, the name in `body.strong`, a 6 px presence dot, then the full name in `body` at 70%.
-  - The selected row has a `textPrimary` 8% fill and shows a trailing "Enter" hint in `meta`.
+  - Single-line rows are **32 tall** with 24 px horizontal padding: `avatar.20` (radius 4), 8 px gap, then the name in `body.strong`.
+  - Two-line rows (name plus secondary line, as Zedu has today) are 48 tall: `avatar.24`, the name in `body.strong`, and the second line in `secondary` at 70%.
+  - The highlighted row has a `textPrimary` 8% fill.
   - The popup fill is `background`, with 12 px top and bottom padding.
 
 ### 6.9 Buttons and inputs
@@ -249,28 +250,32 @@ This is the navigation rail (Home, DMs, People and so on). It is the only rail: 
 
 ### 6.10 Dialogs
 
-- Size: width **520** (standard) or **800** (settings-style with side navigation). Max height is 85% of the window.
+Styles for Zedu's existing dialogs. Which screens are dialogs and which are pages is not part of the guide.
+
+- Size: width **520** (standard) or **800** (wide). Max height is 85% of the window.
 - Shape: radius 12, padding **28**. Scrim black at 50%.
-- Header row: title in `title.dialog` (22/700) and a close button (`hit.28` holding `icon.16`, 16 px glyph), aligned to the title's cap height. 24 px gap below the header.
-- Side navigation (wide dialogs):
-  - Column width 220. Items are **28 tall** with radius 6, padding 0 8, `icon.16`, a 8 px gap and a label in `body`. Item pitch 32.
+- Header row: title in `title.dialog` (22/900) and a close button (`hit.28` holding `icon.16`, 16 px glyph), aligned to the title's cap height. 24 px gap below the header.
+- Navigation lists, both inside dialogs and in the Settings sidebar as it is today:
+  - Items are **28 tall** with radius 6, padding 0 8, `icon.16`, an 8 px gap and a label in `body`. Item pitch 32.
+  - Section labels ("Personal", "Organization"): `secondary` at 70%.
   - Selected item: `primary` fill with `onPrimary` text.
-- Content column starts 28 px after the navigation.
-  - Section title: `title.view` (18/700).
+- Settings and dialog content:
+  - Section title: `title.view` (18/900).
   - Group title: `title.section` (15/700).
-  - Body text: `body`.
+  - Body text: `body`. Field labels and descriptions: `secondary`.
   - Spacing: 32 px between groups, with a 1 px `divider` between them.
-- Checkbox rows: 16 px box (radius 4), 8 px gap, label in `body`. Row pitch 28.
+- Checkbox and toggle rows: 16 px box (radius 4) or the existing switch, 8 px gap, label in `body`. Row pitch 28 for single-line rows.
 
 ### 6.11 Notices and cards
 
 - Inline notice card:
   - Shape: radius 8, padding 16, fill a tint (`primaryBg`, or the warning tint `#F4EDE4` for plan limits).
   - Content: title in `title.section`, body in `body`, then an optional primary button (36) 12 px below.
-- Empty states:
-  - Width: max 560, left-aligned with the content column (64 px), not centred.
-  - Content: an illustration at most 80 px tall, the title in `title.dialog`, the body in `body`, 16 px between blocks.
-  - Actions: buttons at the standard heights. No full-width hero buttons.
+- Empty states: keep their existing layout and content.
+  - Illustration: at most 80 px tall.
+  - Title: `title.dialog`. Body: `body`.
+  - Spacing: 16 px between blocks.
+  - Buttons: standard heights (36), sized to their label, not full-width.
 
 ---
 
@@ -282,7 +287,7 @@ Colours stay Zedu's (`lib/core/theme/app_palette.dart`). Use them like this:
 |---|---|
 | App top bar, left rail | `sidebar` |
 | Sidebar | `sidebar` |
-| Selected sidebar row, primary buttons, active tab underline, focus rings | `primary` |
+| Selected sidebar row, primary buttons, active tab underline (where tabs exist), focus rings | `primary` |
 | Main content background | `background` |
 | Dividers and the header bottom border | `divider` |
 | Input and card borders | `borderOutline` |
@@ -319,10 +324,12 @@ The tokens are not in code yet. The plan, one ticket per step:
 
 1. Bundle Lato Black (900). Add `AppSpacing`, `AppRadii`, `AppSizes` and the text styles from section 2 to `lib/core/theme/`, exported through `theme.dart`. Map `AppTypography` to the table in section 2. Add the missing palette entries: mention highlight and warning tint.
 2. Shell: left rail (50 → 70, with labels), sidebar rows (28 px fixed height, read/unread contrast). The title bar and app top bar stay as they are (see 6.1).
-3. Message list and composer.
-4. Conversation header and tabs.
-5. Menus, dialogs, settings.
+3. Message list and composers.
+4. Conversation header.
+5. Menus, dialogs, Settings styling.
 6. DM list, autocomplete, empty states.
+
+Feature changes the references suggest are out of scope for this plan. Examples: header tabs, message grouping, a Settings modal, or one shared composer. Each needs its own product ticket.
 
 Until a screen is migrated, don't restyle it in unrelated PRs.
 
@@ -341,20 +348,18 @@ These values were measured from main `bcc8f203` on Windows at 100% scaling and z
 | Read and unread in the sidebar | All items look the same (white, regular) | Read 70%, unread 100% bold | Add contrast |
 | Section headers | 15 bold, white | 15 regular, 70% | Lighter |
 | Sidebar/content divider | About 4 px light band | 1 px | Thinner |
-| Conversation header | 60 px, no tabs | 48 px title row plus 38 px tab row | Add tab row and resize |
+| Conversation header | 60 px | 48 px | Resize |
 | Message avatar | 32 px circle | 36 px rounded square, radius 8 | Resize and reshape |
-| Sender name | About 14 px bold, upper-case display names | 15 px bold, names as entered | Size; stop upper-casing |
-| Distance between one-line messages | **About 100 px** (avatar top to avatar top) | About 60 px (8 + 22 + 22 + 8) | Remove the extra bottom padding and the gaps |
-| Same-sender grouping | Every message repeats the avatar and name | Continuations collapse | Add grouping |
-| Date divider | Plain 12 px "Today" on a line | 28 px pill, 13 px bold, sticky | Restyle |
+| Sender name | About 14 px bold | 15 px bold | Size |
+| Distance between one-line messages | **About 100 px** (avatar top to avatar top) | About 60 px (8 + 22 + 22 + 8) | Remove the extra padding and gaps |
+| Date divider | Plain 12 px "Today" on a line | 28 px pill, 13 px bold | Restyle |
 | Reaction pill | 22 px | 24 px | Resize |
-| Composer | 133 px tall, 1.5 px `primary` border all the time, 16 px margin | 80 px collapsed, 1 px border (`primary` only on focus), 20 px margin | Slimmer; one composer for channels and DMs (they differ today) |
-| Composer placeholder | Includes keyboard hints | Just "Message #channel" | Shorten |
+| Composer | 1.5 px `primary` border all the time, 16 px margin, rows not on the size scale | 1 px border (`primary` only on focus), 20 px margin, rows 36 / field / 40 | Restyle every composer to the same sizes |
 | DM list row | 63 px, 14 px name, 12 px preview, circle avatar | 74 px, 15 px name, 15 px preview, rounded-square avatar | Larger text |
-| DM filter | 32 px box plus two 32 px icon buttons | 26 px box | Slimmer |
-| Workspace menu | Card with 56 px rows and buttons | List menu with 28 px rows, 15 px text | Rebuild as a menu |
-| Settings | Full page; nav text about 11 to 13 px with a 42 px pitch; content titles about 14 px | Wide dialog or page with 28 px nav items, 15 px text; 18 px section titles | Larger, denser |
-| Autocomplete row | 64 px, two lines (name plus email), 32 px circle | 32 px, one line, 20 px rounded square | Compact |
-| Empty states | Centred, 28 px title, 120 px illustration | Left-aligned, 22 px title, illustration at most 80 px | Smaller |
+| DM filter | 32 px box and 32 px buttons | 26 px box, `hit.28` buttons | Slimmer |
+| Workspace menu | 56 px workspace rows, mixed text sizes | 44 px tile rows, 15 px text, menu styles from 6.8 | Restyle (same contents) |
+| Settings (stays a page) | Nav text about 11 to 13 px with a 42 px pitch; content titles about 14 px | 28 px nav items with 32 px pitch, 15 px text; 18 px section titles | Restyle |
+| Autocomplete row | 64 px two-line rows, 32 px circle | 48 px two-line rows, 24 px rounded square | Compact (same contents) |
+| Empty states | 28 px title, 120 px illustration | 22 px title, illustration at most 80 px | Smaller (same layout) |
 | Font weights | `w500`/`w600` used, but only 400 and 700 are bundled; titles are 700 | 400, 700 and 900, all bundled; titles 900 | Bundle Lato Black; replace 500/600 |
 | Literal sizes | 294 `fontSize:` literals, with 13 the most common (80); 77 `Color(0x…)` literals | Tokens only | Migrate per screen |
