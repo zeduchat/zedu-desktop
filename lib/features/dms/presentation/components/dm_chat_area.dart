@@ -1875,14 +1875,8 @@ class _MessageMenuState extends State<_MessageMenu> {
     final button = PopupMenuButton<Object>(
       key: _menuKey,
       tooltip: 'Message actions',
-      // A small box, so showing it on hover doesn't make the row taller.
       padding: EdgeInsets.zero,
       iconSize: 18,
-      style: IconButton.styleFrom(
-        minimumSize: const Size(28, 20),
-        fixedSize: const Size(28, 20),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      ),
       icon: const Icon(Icons.more_horiz, size: 18),
       onSelected: (value) => switch (value) {
         'copy' => widget.onCopy?.call(),
@@ -1937,7 +1931,12 @@ class _MessageMenuState extends State<_MessageMenu> {
             Flexible(child: widget.child),
             // Kept in the tree at rest so the right-click and long-press
             // handlers can still open its menu; Offstage takes no room.
-            Offstage(offstage: !_hovered, child: button),
+            Offstage(
+              offstage: !_hovered,
+              // A small box, so showing it on hover doesn't make the row
+              // taller.
+              child: SizedBox(width: 28, height: 20, child: button),
+            ),
           ],
         ),
       ),
