@@ -15,8 +15,9 @@ void main() {
   });
 
   void stubResponse(Map<String, dynamic> body) {
-    when(() => api.get<Map<String, dynamic>>(path: '/users/organisations'))
-        .thenAnswer((_) async => ApiResponseModel(data: body, statusCode: 200));
+    when(
+      () => api.get<Map<String, dynamic>>(path: '/users/organisations'),
+    ).thenAnswer((_) async => ApiResponseModel(data: body, statusCode: 200));
   }
 
   void stubMemberCount(String orgId, int count) {
@@ -58,8 +59,9 @@ void main() {
 
       final workspaces = await datasource.getOrganisations();
 
-      verify(() => api.get<Map<String, dynamic>>(path: '/users/organisations'))
-          .called(1);
+      verify(
+        () => api.get<Map<String, dynamic>>(path: '/users/organisations'),
+      ).called(1);
       expect(workspaces, hasLength(2));
       expect(workspaces[0].id, 'org-1');
       expect(workspaces[0].name, 'HNG');
@@ -101,9 +103,40 @@ void main() {
       expect(datasource.getOrganisations(), throwsA(isA<TypeError>()));
     });
 
+    test(
+      'a failed member count falls back to the embedded Users list',
+      () async {
+        when(
+          () => api.get<Map<String, dynamic>>(
+            path: '/organisations/org-1/users',
+            queryParameters: const {'page': 1, 'limit': 1},
+          ),
+        ).thenThrow(const ApiFailure(message: 'down'));
+        stubMemberCount('org-2', 5);
+        stubResponse({
+          'data': [
+            {
+              'id': 'org-1',
+              'name': 'HNG',
+              'Users': [
+                {'id': 'a'},
+                {'id': 'b'},
+              ],
+            },
+            {'id': 'org-2', 'name': 'Zedu'},
+          ],
+        });
+
+        final workspaces = await datasource.getOrganisations();
+
+        expect(workspaces.map((w) => w.membersCount), [2, 5]);
+      },
+    );
+
     test('a failed request is passed on', () async {
-      when(() => api.get<Map<String, dynamic>>(path: '/users/organisations'))
-          .thenThrow(const ApiFailure(message: 'down'));
+      when(
+        () => api.get<Map<String, dynamic>>(path: '/users/organisations'),
+      ).thenThrow(const ApiFailure(message: 'down'));
 
       expect(datasource.getOrganisations(), throwsA(isA<ApiFailure>()));
     });

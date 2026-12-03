@@ -49,8 +49,23 @@ class WorkspaceRemoteDataSourceImpl implements WorkspaceRemoteDataSource {
       id: id,
       name: item['name'] as String? ?? 'Workspace',
       avatar: item['logo_url'] as String? ?? '',
-      membersCount: await _fetchMemberCount(id),
+      membersCount: await _memberCountOrFallback(item, id),
     );
+  }
+
+  /// The organisation's member total. A failed or malformed count for one
+  /// organisation falls back to the size of the embedded `Users` list, so it
+  /// can't fail the whole workspace list.
+  Future<int> _memberCountOrFallback(
+    Map<String, dynamic> item,
+    String id,
+  ) async {
+    try {
+      return await _fetchMemberCount(id);
+    } catch (error) {
+      AppLogger.w('Could not load the member count for $id: $error', tag: _tag);
+      return (item['Users'] as List<dynamic>?)?.length ?? 0;
+    }
   }
 
   Future<int> _fetchMemberCount(String orgId) async {

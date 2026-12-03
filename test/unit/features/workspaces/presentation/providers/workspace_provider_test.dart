@@ -77,8 +77,9 @@ void main() {
       mockStorage = MockSecureStorageService();
       locator.registerSingleton<ApiBaseService>(mockApi);
       locator.registerSingleton<SecureStorageService>(mockStorage);
-      when(() => mockStorage.replaceAccessToken(any()))
-          .thenAnswer((_) async {});
+      when(
+        () => mockStorage.replaceAccessToken(any()),
+      ).thenAnswer((_) async {});
     });
 
     tearDown(() async {
@@ -247,7 +248,7 @@ void main() {
     );
 
     test(
-      'surfaces member count request failures instead of showing zero',
+      'keeps the workspace list when a member count request fails',
       () async {
         registerConfig(usesMockData: false);
         stubOrganisations([
@@ -264,8 +265,8 @@ void main() {
 
         final state = await loadWorkspaces(container);
 
-        expect(state.workspaces, isEmpty);
-        expect(state.errorMessage, WorkspaceNotifier.loadErrorMessage);
+        expect(state.workspaces.map((w) => w.id), ['org-1']);
+        expect(state.errorMessage, isNull);
       },
     );
 
