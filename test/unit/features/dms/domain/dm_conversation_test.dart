@@ -61,7 +61,7 @@ void main() {
         'participant_online': true,
         'participant_is_deactivated': true,
         'participants': [
-          {'user_id': 'user-1', 'active': '0'},
+          {'user_id': 'user-1', 'is_online': '0'},
         ],
       });
 
@@ -92,6 +92,71 @@ void main() {
 
       expect(updated.participantOnline, isTrue);
       expect(updated.participantDeactivated, isFalse);
+    });
+  });
+
+  group('DmConversation member count', () {
+    test('counts participants only for group conversations', () {
+      final group = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+          {'user_id': '3', 'username': 'Alan'},
+        ],
+      });
+      final directMessage = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+        ],
+      });
+
+      expect(group.isGroupConversation, isTrue);
+      expect(group.memberCount, 3);
+      expect(directMessage.isGroupConversation, isFalse);
+      expect(directMessage.memberCount, 0);
+    });
+
+    test('ignores duplicate user IDs and placeholders', () {
+      final group = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1'},
+          {'user_id': '1', 'username': 'Duplicate'},
+          {'user_id': '2'},
+          {'username': 'Placeholder'},
+          {'user_id': '  '},
+        ],
+      });
+      expect(group.memberCount, 2);
+    });
+
+    test('uses the latest participants after a conversation refresh', () {
+      final conversation = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+          {'user_id': '3', 'username': 'Alan'},
+        ],
+      });
+      final refreshedConversation = DmConversation.fromJson({
+        ..._json(),
+        'channel_type': 'group_dm',
+        'participants': [
+          {'user_id': '1', 'username': 'Ada'},
+          {'user_id': '2', 'username': 'Grace'},
+        ],
+      });
+
+      expect(conversation.memberCount, 3);
+      expect(refreshedConversation.memberCount, 2);
     });
   });
 

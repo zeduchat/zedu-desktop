@@ -1,4 +1,4 @@
-const onlinePresenceKeys = ['online', 'is_online', 'active'];
+const onlinePresenceKeys = ['online', 'is_online'];
 const deactivatedPresenceKeys = ['is_deactivated', 'deactivated'];
 
 /// Returns the first recognized flag, keeping missing values distinct from false.

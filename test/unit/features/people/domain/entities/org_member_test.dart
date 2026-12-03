@@ -6,7 +6,7 @@ void main() {
     test(
       'supports the same presence flag aliases and values as DM members',
       () {
-        for (final key in ['online', 'is_online', 'active']) {
+        for (final key in ['online', 'is_online']) {
           for (final value in [true, 'true', 1, '1']) {
             final member = OrgMember.fromJson({'id': '1', key: value});
             expect(member.online, isTrue, reason: '$key = $value');
@@ -20,6 +20,12 @@ void main() {
         }
       },
     );
+
+    test('an account-level active flag is not read as online', () {
+      final member = OrgMember.fromJson({'id': '1', 'active': true});
+
+      expect(member.online, isFalse);
+    });
 
     test('honors explicit false flags and defaults absent flags to false', () {
       final member = OrgMember.fromJson({

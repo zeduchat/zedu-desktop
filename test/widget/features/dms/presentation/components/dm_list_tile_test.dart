@@ -54,6 +54,8 @@ DmConversation buildConversation({
   String? avatarUrl,
   bool participantOnline = false,
   bool participantDeactivated = false,
+  String channelType = 'dm',
+  List<DmParticipant> participants = const [],
 }) {
   return DmConversation(
     channelId: channelId,
@@ -64,6 +66,8 @@ DmConversation buildConversation({
     avatarUrl: avatarUrl,
     participantOnline: participantOnline,
     participantDeactivated: participantDeactivated,
+    channelType: channelType,
+    participants: participants,
   );
 }
 
@@ -129,7 +133,7 @@ void main() {
           'participant_id': 'ada',
           'participant_online': true,
           'participants': [
-            {'user_id': 'ada', 'active': '0'},
+            {'user_id': 'ada', 'is_online': '0'},
           ],
         }),
       ),
@@ -158,6 +162,40 @@ void main() {
       buildTileUnderTest(buildConversation(participantDeactivated: true)),
     );
     expect(find.byType(PresenceDot), findsNothing);
+  });
+
+  testWidgets('group conversations show their current member count', (
+    tester,
+  ) async {
+    final conversation = buildConversation(
+      channelType: 'group_dm',
+      participants: [
+        DmParticipant(userId: '1', username: 'Ada', email: ''),
+        DmParticipant(userId: '2', username: 'Grace', email: ''),
+        DmParticipant(userId: '3', username: 'Alan', email: ''),
+      ],
+    );
+
+    await tester.pumpWidget(buildTileUnderTest(conversation));
+
+    expect(find.text('3'), findsOneWidget);
+    expect(find.byTooltip('3 members'), findsOneWidget);
+  });
+
+  testWidgets('one-to-one conversations do not show a member count', (
+    tester,
+  ) async {
+    final conversation = buildConversation(
+      channelType: 'dm',
+      participants: [
+        DmParticipant(userId: '1', username: 'Ada', email: ''),
+        DmParticipant(userId: '2', username: 'Grace', email: ''),
+      ],
+    );
+
+    await tester.pumpWidget(buildTileUnderTest(conversation));
+
+    expect(find.byTooltip(RegExp(r'\d+ members?')), findsNothing);
   });
 
   testWidgets('read and unread rows have distinct emphasis', (tester) async {
