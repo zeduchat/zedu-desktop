@@ -1875,6 +1875,14 @@ class _MessageMenuState extends State<_MessageMenu> {
     final button = PopupMenuButton<Object>(
       key: _menuKey,
       tooltip: 'Message actions',
+      // A small box, so showing it on hover doesn't make the row taller.
+      padding: EdgeInsets.zero,
+      iconSize: 18,
+      style: IconButton.styleFrom(
+        minimumSize: const Size(28, 20),
+        fixedSize: const Size(28, 20),
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      ),
       icon: const Icon(Icons.more_horiz, size: 18),
       onSelected: (value) => switch (value) {
         'copy' => widget.onCopy?.call(),
@@ -1923,17 +1931,14 @@ class _MessageMenuState extends State<_MessageMenu> {
         onLongPress: () => _menuKey.currentState?.showButtonMenu(),
         child: Row(
           mainAxisSize: MainAxisSize.min,
-          children: widget.isOwnMessage
-              ? [
-                  Opacity(opacity: _hovered ? 1 : 0, child: button),
-                  Flexible(child: widget.child),
-                ]
-              : [
-                  Flexible(child: widget.child),
-                  // Kept in the tree at rest so the right-click and long-press
-                  // handlers can still open its menu; Offstage takes no room.
-                  Offstage(offstage: !_hovered, child: button),
-                ],
+          // Every message is left-aligned, so the button goes after the text
+          // for the user's own messages too.
+          children: [
+            Flexible(child: widget.child),
+            // Kept in the tree at rest so the right-click and long-press
+            // handlers can still open its menu; Offstage takes no room.
+            Offstage(offstage: !_hovered, child: button),
+          ],
         ),
       ),
     );

@@ -629,6 +629,9 @@ class _ChannelMessageTileState extends ConsumerState<ChannelMessageTile> {
                           onPressed: _openEmojiPicker,
                           tooltip: 'Add reaction',
                           iconSize: 18,
+                          style: IconButton.styleFrom(
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
                           padding: EdgeInsets.zero,
                           constraints: const BoxConstraints.tightFor(
                             width: 28,

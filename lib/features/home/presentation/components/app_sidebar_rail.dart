@@ -155,6 +155,8 @@ class _AppSidebarRailState extends ConsumerState<AppSidebarRail> {
               ),
             ),
           ),
+          // Keeps the last nav label clear of the bottom group.
+          const SizedBox(height: AppSpacing.s8),
           _RailBottomIcon(
             icon: Icons.inbox_outlined,
             tooltip: 'Inbox',

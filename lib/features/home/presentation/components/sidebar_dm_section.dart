@@ -102,6 +102,9 @@ class SidebarDmList extends ConsumerWidget {
     final actions = ref.watch(dmConversationActionsProvider);
     final userId = ref.watch(authNotifierProvider.select((s) => s.user?.id));
     final selected = ref.watch(selectedDmProvider);
+    final channelOpen = ref.watch(
+      activeChatProvider.select((c) => c.type == ActiveChatType.channel),
+    );
 
     Widget message(String text) => Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -144,7 +147,9 @@ class SidebarDmList extends ConsumerWidget {
               _SidebarDmItem(
                 conversation: conversation,
                 isOwnSpace: conversation.isOwnSpaceFor(userId),
+                // While a channel is open, no DM row is the open one.
                 selected:
+                    !channelOpen &&
                     selected?.conversationKey == conversation.conversationKey,
                 onTap: () {
                   ref.read(selectedDmProvider.notifier).select(conversation);

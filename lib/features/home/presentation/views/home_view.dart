@@ -302,7 +302,9 @@ class _MainSidebarState extends ConsumerState<_MainSidebar> {
   Widget build(BuildContext context) {
     final colors = context.colors;
 
-    return Container(
+    // A Material in the sidebar's colour, so the rows' selected and hover
+    // ink paints on it instead of behind it.
+    return Material(
       color: colors.sidebar,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
