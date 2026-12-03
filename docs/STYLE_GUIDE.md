@@ -110,15 +110,17 @@ All measurements below are taken from the references.
 
 ### 6.1 Window chrome
 
-**Top bar**
-- Height **36**, background `sidebar` (the darker brand surface).
-- Search box:
-  - Size and shape: height **26**, radius 6, centred, max width 720. It may shrink, keeping 16 px clear on each side.
-  - Fill: `onPrimary` at 20%.
-  - Content: `icon.16` search icon, 8 px gap, then text in `secondary` (13) in `onPrimary` at 80%.
-- Window controls follow the OS.
+Out of scope for this guide. The window chrome stays as it is today:
+
+- **Native title bar.** Zedu keeps the operating system's own title bar and window controls. Don't replace it with a custom, frameless one.
+- **App top bar.** It stays as implemented: 44 px tall, background `sidebar`, with the Zedu logo, the workspace switcher dropdown and the search box (28 px tall, radius 6, 18 px icon, 13 px text).
+- **Workspace switching.** It stays in that top bar dropdown. Don't add a separate column of workspace icons. The references have one (the far-left strip of workspace tiles), but we don't copy it.
+
+The rest of this guide starts below the app top bar.
 
 ### 6.2 Left rail
+
+This is the navigation rail (Home, DMs, People and so on). It is the only rail: there is no second column of workspace icons.
 
 - Width **70**, background `sidebar`.
 - Item:
@@ -272,7 +274,7 @@ Colours stay Zedu's (`lib/core/theme/app_palette.dart`). Use them like this:
 
 | Surface | Token |
 |---|---|
-| Top bar, left rail | `sidebar` |
+| App top bar, left rail | `sidebar` |
 | Sidebar | `sidebar` |
 | Selected sidebar row, primary buttons, active tab underline, focus rings | `primary` |
 | Main content background | `background` |
@@ -298,7 +300,7 @@ Every PR that changes UI:
 |---|---|
 | `reference_01.svg` | DM conversation, conversation header (DM), history notice card |
 | `reference_02.svg` | Channel view: header with tabs, messages, mentions, reactions, date dividers, composer, full sidebar |
-| `reference_03.svg` | DM list view, rails |
+| `reference_03.svg` | DM list view, navigation rail (ignore the workspace-icon strip, see 6.1) |
 | `reference_04.svg` | Workspace menu |
 | `reference_05.svg` | Wide settings dialog with side navigation, selects, checkboxes |
 | `reference_06.svg` | New message view with the people autocomplete |
@@ -310,7 +312,7 @@ Every PR that changes UI:
 The tokens are not in code yet. The plan, one ticket per step:
 
 1. Add `AppSpacing`, `AppRadii`, `AppSizes` and the text styles from section 2 to `lib/core/theme/`, exported through `theme.dart`. Map `AppTypography` to the table in section 2. Add the missing palette entries: mention highlight and warning tint.
-2. Shell: top bar (44 → 36), left rail (50 → 70, with labels), sidebar rows (28 px fixed height, read/unread contrast).
+2. Shell: left rail (50 → 70, with labels), sidebar rows (28 px fixed height, read/unread contrast). The title bar and app top bar stay as they are (see 6.1).
 3. Message list and composer.
 4. Conversation header and tabs.
 5. Menus, dialogs, settings.
@@ -326,7 +328,6 @@ These values were measured from main `bcc8f203` on Windows at 100% scaling and z
 
 | Area | Zedu today | Guide | Change |
 |---|---|---|---|
-| Window chrome | Native title bar 31 plus app top bar 44 = **75 px** | One custom top bar, **36 px** | Merge into one 36 px bar; drop the native caption |
 | Left rail | 50 wide, 32 px tiles, 60 px pitch | 70 wide, 36 px tiles, 68 px pitch | Widen, larger tiles |
 | Sidebar row pitch (channels) | **40 px** | **28 px** | Fixed 28 px rows |
 | Sidebar row pitch (DMs) | 33 px | 28 px | Same as channels |
