@@ -82,52 +82,79 @@ class _AppSidebarRailState extends ConsumerState<AppSidebarRail> {
       ),
       child: Column(
         children: [
-          const SizedBox(height: 10),
-          _RailNavItem(
-            icon: Icons.home_filled,
-            label: 'Home',
-            isActive: activeType == HomeSidebarType.home,
-            onTap: () => select(HomeSidebarType.home),
+          // The nav items scroll when the window is too short for the
+          // whole rail, so the bottom icons stay pinned and nothing
+          // overflows.
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  const SizedBox(height: 10),
+                  _RailNavItem(
+                    icon: Icons.home_filled,
+                    label: 'Home',
+                    isActive: activeType == HomeSidebarType.home,
+                    onTap: () => select(HomeSidebarType.home),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.chat_bubble_outline,
+                    label: 'DMs',
+                    popoutType: HomeSidebarType.dms,
+                    positionKey: dmsTargetKey,
+                    isActive: activeType == HomeSidebarType.dms,
+                    onTap: () => select(HomeSidebarType.dms),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.people_outline,
+                    label: 'People',
+                    popoutType: HomeSidebarType.people,
+                    positionKey: peopleTargetKey,
+                    isActive: activeType == HomeSidebarType.people,
+                    onTap: () => select(HomeSidebarType.people),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.forum_outlined,
+                    label: 'Threads',
+                    isActive: widget.threadsSelected,
+                    onTap: () => context.go(AppRouter.threads),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.bookmark_border,
+                    label: 'Later',
+                    isActive: widget.laterSelected,
+                    onTap: () => context.go(AppRouter.later),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.folder_open_outlined,
+                    label: 'Files',
+                    isActive: activeType == HomeSidebarType.files,
+                    onTap: () => select(HomeSidebarType.files),
+                  ),
+                  _BuzzRailItem(
+                    isActive: activeType == HomeSidebarType.buzz,
+                    onTap: () => select(HomeSidebarType.buzz),
+                  ),
+                  _RailNavItem(
+                    icon: Icons.apartment_outlined,
+                    label: 'Office',
+                    isActive: activeType == HomeSidebarType.office,
+                    onTap: () {
+                      if (OfficeView.isSupported) {
+                        select(HomeSidebarType.office);
+                        return;
+                      }
+                      // No embedded WebView here; the browser signs in to Office
+                      // the web way.
+                      launchUrl(
+                        Uri.parse(kOfficeUrl),
+                        mode: LaunchMode.externalApplication,
+                      );
+                    },
+                  ),
+                ],
+              ),
+            ),
           ),
-          _RailNavItem(
-            icon: Icons.chat_bubble_outline,
-            label: 'DMs',
-            popoutType: HomeSidebarType.dms,
-            positionKey: dmsTargetKey,
-            isActive: activeType == HomeSidebarType.dms,
-            onTap: () => select(HomeSidebarType.dms),
-          ),
-          _RailNavItem(
-            icon: Icons.people_outline,
-            label: 'People',
-            popoutType: HomeSidebarType.people,
-            positionKey: peopleTargetKey,
-            isActive: activeType == HomeSidebarType.people,
-            onTap: () => select(HomeSidebarType.people),
-          ),
-          _RailNavItem(
-            icon: Icons.forum_outlined,
-            label: 'Threads',
-            isActive: widget.threadsSelected,
-            onTap: () => context.go(AppRouter.threads),
-          ),
-          _RailNavItem(
-            icon: Icons.bookmark_border,
-            label: 'Later',
-            isActive: widget.laterSelected,
-            onTap: () => context.go(AppRouter.later),
-          ),
-          _RailNavItem(
-            icon: Icons.folder_open_outlined,
-            label: 'Files',
-            isActive: activeType == HomeSidebarType.files,
-            onTap: () => select(HomeSidebarType.files),
-          ),
-          _BuzzRailItem(
-            isActive: activeType == HomeSidebarType.buzz,
-            onTap: () => select(HomeSidebarType.buzz),
-          ),
-          const Spacer(),
           _RailBottomIcon(
             icon: Icons.inbox_outlined,
             tooltip: 'Inbox',
@@ -139,18 +166,7 @@ class _AppSidebarRailState extends ConsumerState<AppSidebarRail> {
               );
             },
           ),
-          _RailBottomIcon(
-            icon: Icons.notifications_none_outlined,
-            hasNotification: hasUnreadDms,
-            tooltip: 'Notifications',
-            onTap: () {
-              showDialog<void>(
-                context: context,
-                barrierColor: Colors.black.withValues(alpha: 0.3),
-                builder: (context) => const NotificationsDialog(),
-              );
-            },
-          ),
+          NotificationBellButton(hasUnread: hasUnreadDms),
           _RailBottomIcon(
             icon: Icons.settings_outlined,
             selected: settingsSelected,
@@ -282,14 +298,12 @@ class _RailNavItemState extends State<_RailNavItem> {
 class _RailBottomIcon extends StatelessWidget {
   const _RailBottomIcon({
     required this.icon,
-    this.hasNotification = false,
     this.selected = false,
     this.tooltip,
     this.onTap,
   });
 
   final IconData icon;
-  final bool hasNotification;
   final bool selected;
   final String? tooltip;
   final VoidCallback? onTap;
@@ -317,20 +331,6 @@ class _RailBottomIcon extends StatelessWidget {
               ),
               child: Icon(icon, color: colors.onPrimary, size: 20),
             ),
-            if (hasNotification)
-              Positioned(
-                right: 6,
-                top: 6,
-                child: Container(
-                  key: const Key('notification-unread-indicator'),
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: colors.error,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ),
           ],
         ),
       ),

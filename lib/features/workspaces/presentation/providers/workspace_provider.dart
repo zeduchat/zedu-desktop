@@ -16,8 +16,13 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
   /// has changed it; null until then.
   String? _serverOrgId;
 
+  /// Bumped on every build, so a fetch started before a sign-out and sign-in
+  /// can tell its response belongs to an earlier session.
+  int _generation = 0;
+
   @override
   WorkspaceState build() {
+    _generation++;
     Future.microtask(fetchWorkspaces);
     return const WorkspaceState(isLoading: true);
   }
@@ -33,34 +38,13 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
       selectedWorkspace: state.selectedWorkspace,
       isLoading: true,
     );
+    final generation = _generation;
+    bool isStale() => !ref.mounted || generation != _generation;
     try {
-      final api = locator<ApiBaseService>();
-      final response = await api.get<Map<String, dynamic>>(
-        path: '/users/organisations',
-      );
-      final data = response.data['data'] as List<dynamic>? ?? [];
-
-      final workspaceRequests = <Future<Workspace>>[];
-      for (var item in data) {
-        if (item is Map<String, dynamic>) {
-          final rawId = item['id'];
-          final id = rawId is String
-              ? rawId.trim()
-              : (rawId?.toString().trim() ?? '');
-          if (id.isEmpty) {
-            // Without an id the workspace cannot be selected or addressed.
-            // Skipping it is better than collapsing every id-less
-            // organisation onto one shared workspace id.
-            AppLogger.w(
-              'Skipping organisation without an id',
-              tag: 'WorkspaceNotifier',
-            );
-            continue;
-          }
-          workspaceRequests.add(_createWorkspace(api, item, id));
-        }
-      }
-      final workspaces = await Future.wait(workspaceRequests);
+      final workspaces = await ref
+          .read(workspaceRemoteDataSourceProvider)
+          .getOrganisations();
+      if (isStale()) return;
 
       // Keep the current selection if it's still in the list (e.g. an org
       // created while this request was in flight).
@@ -77,6 +61,7 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
         selectedWorkspace: selected,
       );
     } catch (e, stackTrace) {
+      if (isStale()) return;
       AppLogger.e(
         'Failed to load organisations',
         tag: 'WorkspaceNotifier',
@@ -90,43 +75,6 @@ class WorkspaceNotifier extends Notifier<WorkspaceState> {
         errorMessage: loadErrorMessage,
       );
     }
-  }
-
-  Future<Workspace> _createWorkspace(
-    ApiBaseService api,
-    Map<String, dynamic> item,
-    String id,
-  ) async {
-    return Workspace(
-      id: id,
-      name: item['name'] as String? ?? 'Workspace',
-      avatar: item['logo_url'] as String? ?? '',
-      membersCount: await _fetchMemberCount(api, id),
-    );
-  }
-
-  Future<int> _fetchMemberCount(ApiBaseService api, String orgId) async {
-    final response = await api.get<Map<String, dynamic>>(
-      path: '/organisations/$orgId/users',
-      queryParameters: const {'page': 1, 'limit': 1},
-    );
-    var pagination = response.data['pagination'];
-    if (pagination is List) {
-      pagination = pagination.isEmpty ? null : pagination.first;
-    }
-    if (pagination is! Map) {
-      throw const FormatException(
-        'Member list response is missing pagination data',
-      );
-    }
-
-    final count = int.tryParse(pagination['total_items']?.toString() ?? '');
-    if (count == null || count < 0) {
-      throw const FormatException(
-        'Member list response has an invalid total item count',
-      );
-    }
-    return count;
   }
 
   // Demo organisations, only used when the app runs with USE_MOCK_DATA.
