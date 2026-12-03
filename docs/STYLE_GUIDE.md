@@ -13,7 +13,11 @@ The measurements come from the reference screenshots of a mature desktop chat cl
 1. **Logical pixels only.** Every number in this guide is in Flutter logical px at text scale 1.0 and app zoom 100%.
 2. **Use tokens, never literals.** Colours come from `AppPalette` (`context.colors`). Sizes, spacing, radii and text styles come from the tokens in sections 2 to 5. A raw number in a widget (`fontSize: 13`, `EdgeInsets.all(10)`) fails review, unless it is a one-off geometry value with a comment explaining why.
 3. **Spacing is on the 4 px grid.** Only the values in [Spacing](#3-spacing) are allowed. Odd values such as 6, 7, 10 or 14 are not.
-4. **Two font weights.** Lato 400 (regular) and Lato 700 (bold). We bundle no other weights, so `w500` and `w600` render as one of those and can't be predicted. Don't use them.
+4. **Three font weights:** Lato 400 (Regular), 700 (Bold) and 900 (Black), matching the references.
+   - Every weight the guide uses must be bundled under `assets/fonts/Lato/` and declared in `pubspec.yaml`. Today Lato Black (900) is missing; add `Lato-Black.ttf`, which is licensed under the SIL OFL like the rest of Lato.
+   - Never use a weight that isn't bundled. Flutter substitutes the nearest one, so the result can't be predicted.
+   - `w500` and `w600` are not part of the guide.
+   - If a new style really needs another weight, add both the font file and the token in the same PR.
 5. **One body size.** Readable content (messages, list rows, menus, form fields) is 15 px. Secondary text is 13 px, and metadata is 12 px.
 6. **Rows have fixed heights.** List rows, menu items and tabs use the heights in [Components](#6-components). They don't grow from padding plus line height.
 7. **Check by screenshot.** A UI PR attaches a screenshot at 100% scaling of the changed screen beside the matching reference (see [Verification](#8-verification)).
@@ -26,8 +30,8 @@ Font family: **Lato** for all UI text. Roboto and PoetsenOne are not used in new
 
 | Token | Size | Weight | Line height | Use |
 |---|---|---|---|---|
-| `title.dialog` | 22 | 700 | 28 | Dialog and modal titles ("Preferences") |
-| `title.view` | 18 | 700 | 24 | Conversation header title, page headers ("Direct messages") |
+| `title.dialog` | 22 | 900 | 28 | Dialog and modal titles ("Preferences") |
+| `title.view` | 18 | 900 | 24 | Conversation header title, page headers ("Direct messages") |
 | `title.section` | 15 | 700 | 22 | Settings section headings, card titles |
 | `body` | 15 | 400 | 22 | Message text, list rows, menu items, inputs, sidebar items |
 | `body.strong` | 15 | 700 | 22 | Sender names, unread sidebar items, active nav item, button labels |
@@ -46,6 +50,8 @@ Measured evidence:
 - Rail labels: cap 8 px, which is 11 px.
 
 Letter spacing is always 0.
+
+The view and dialog titles use Lato Black (900), because the reference titles are visibly heavier than its 700 sender names.
 
 Colour for text:
 - Primary text: `textPrimary`.
@@ -311,7 +317,7 @@ Every PR that changes UI:
 
 The tokens are not in code yet. The plan, one ticket per step:
 
-1. Add `AppSpacing`, `AppRadii`, `AppSizes` and the text styles from section 2 to `lib/core/theme/`, exported through `theme.dart`. Map `AppTypography` to the table in section 2. Add the missing palette entries: mention highlight and warning tint.
+1. Bundle Lato Black (900). Add `AppSpacing`, `AppRadii`, `AppSizes` and the text styles from section 2 to `lib/core/theme/`, exported through `theme.dart`. Map `AppTypography` to the table in section 2. Add the missing palette entries: mention highlight and warning tint.
 2. Shell: left rail (50 → 70, with labels), sidebar rows (28 px fixed height, read/unread contrast). The title bar and app top bar stay as they are (see 6.1).
 3. Message list and composer.
 4. Conversation header and tabs.
@@ -350,5 +356,5 @@ These values were measured from main `bcc8f203` on Windows at 100% scaling and z
 | Settings | Full page; nav text about 11 to 13 px with a 42 px pitch; content titles about 14 px | Wide dialog or page with 28 px nav items, 15 px text; 18 px section titles | Larger, denser |
 | Autocomplete row | 64 px, two lines (name plus email), 32 px circle | 32 px, one line, 20 px rounded square | Compact |
 | Empty states | Centred, 28 px title, 120 px illustration | Left-aligned, 22 px title, illustration at most 80 px | Smaller |
-| Font weights | `w500`/`w600` used, but only 400 and 700 are bundled | 400 and 700 only | Replace |
+| Font weights | `w500`/`w600` used, but only 400 and 700 are bundled; titles are 700 | 400, 700 and 900, all bundled; titles 900 | Bundle Lato Black; replace 500/600 |
 | Literal sizes | 294 `fontSize:` literals, with 13 the most common (80); 77 `Color(0x…)` literals | Tokens only | Migrate per screen |
