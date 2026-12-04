@@ -30,6 +30,22 @@ class _FakeAuthNotifier extends AuthNotifier {
   );
 }
 
+/// Records what the realtime handler asks of the channel list.
+class _FakeChannelNotifier extends ChannelNotifier {
+  final applied = <(String, int)>[];
+  var refreshes = 0;
+
+  @override
+  Future<List<Channel>> build() async => const [];
+
+  @override
+  void applyUnreadCount(String channelId, int count) =>
+      applied.add((channelId, count));
+
+  @override
+  Future<void> refreshUnreadCounts() async => refreshes++;
+}
+
 class _FakeDmListNotifier extends DmListNotifier {
   @override
   Future<List<DmConversation>> build() async => [
@@ -156,6 +172,7 @@ void main() {
         dmRepositoryProvider.overrideWithValue(repo),
         dmListProvider.overrideWith(_FakeDmListNotifier.new),
         notificationServiceProvider.overrideWithValue(notifications),
+        channelProvider.overrideWith(_FakeChannelNotifier.new),
       ],
     );
   });
@@ -280,5 +297,49 @@ void main() {
 
     final list = container.read(dmListProvider).value!;
     expect(list.single.unreadCount, 3);
+  });
+
+  group('channel unread', () {
+    _FakeChannelNotifier channels() =>
+        container.read(channelProvider.notifier) as _FakeChannelNotifier;
+
+    Future<void> send(Map<String, dynamic> event) async {
+      container.listen(channelProvider, (_, _) {});
+      await container.read(channelProvider.future);
+      await start();
+      transport.channels['org-1/user-1']!.controller.add(event);
+      await pumpEventQueue();
+    }
+
+    test('an unread event sets the count without fetching all', () async {
+      await send({
+        'notification_type': 'unread_thread_change',
+        'section': 'channels_section',
+        'data': {'channels_id': 'ch-1', 'thread_count': 4, 'mention_count': 1},
+      });
+
+      expect(channels().applied, [('ch-1', 4)]);
+      expect(channels().refreshes, 0);
+    });
+
+    test('an unread event without a count falls back to fetching', () async {
+      await send({
+        'notification_type': 'unread_thread_change',
+        'section': 'channels_section',
+        'data': {'channels_id': 'ch-1'},
+      });
+
+      expect(channels().applied, isEmpty);
+      expect(channels().refreshes, 1);
+    });
+
+    test('a channel message leaves the count to its unread event', () async {
+      await send(
+        _event('reply_message', channelId: 'ch-1', channelType: 'public'),
+      );
+
+      expect(channels().applied, isEmpty);
+      expect(channels().refreshes, 0);
+    });
   });
 }

@@ -123,7 +123,8 @@ class RealtimeNotificationsNotifier extends Notifier<void> {
         if (isDirectMessageEvent(data)) {
           _onDirectMessage(data);
         } else {
-          _refreshChannelUnread();
+          // Every member also gets an `unread_thread_change` for the same
+          // message, which updates the badge.
           _onChannelMessage(data);
         }
       case 'unread_thread_change':
@@ -133,7 +134,7 @@ class RealtimeNotificationsNotifier extends Notifier<void> {
               ref.read(dmListProvider.notifier).applyRealtimeUpdate(data);
             }
           case 'channels_section':
-            _refreshChannelUnread();
+            _onChannelUnread(data);
         }
     }
   }
@@ -194,6 +195,22 @@ class RealtimeNotificationsNotifier extends Notifier<void> {
             senderName: _senderName(data),
           ),
     );
+  }
+
+  /// Applies a channel's unread count from the event. An event without one
+  /// falls back to fetching every count.
+  void _onChannelUnread(Map<String, dynamic> data) {
+    final channelId = data['channels_id']?.toString() ?? '';
+    final count = data['thread_count'];
+    if (channelId.isEmpty || count is! num) {
+      _refreshChannelUnread();
+      return;
+    }
+    if (ref.exists(channelProvider)) {
+      ref
+          .read(channelProvider.notifier)
+          .applyUnreadCount(channelId, count.toInt());
+    }
   }
 
   void _refreshChannelUnread() {

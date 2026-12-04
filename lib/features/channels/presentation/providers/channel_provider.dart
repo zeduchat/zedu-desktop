@@ -117,6 +117,28 @@ class ChannelNotifier extends AsyncNotifier<List<Channel>> {
     }
   }
 
+  /// Sets one channel's unread count from a realtime event, without asking
+  /// the server for every count. The open channel stays at zero, as in
+  /// [refreshUnreadCounts]. A poll already in flight is dropped, so its older
+  /// counts cannot overwrite this one.
+  void applyUnreadCount(String channelId, int count) {
+    final channels = state.value;
+    if (channels == null) return;
+    _unreadVersion++;
+    final active = ref.read(activeChatProvider);
+    final showingChannel =
+        ref.read(homeSidebarProvider) == HomeSidebarType.home;
+    final index = channels.indexWhere((c) => c.id == channelId);
+    if (index < 0) return;
+    final channel = channels[index];
+    final next = showingChannel && _isOpen(channel, active) ? 0 : count;
+    if (next == channel.unreadCount) return;
+    state = AsyncData([
+      for (var i = 0; i < channels.length; i++)
+        i == index ? channel.copyWith(unreadCount: next) : channels[i],
+    ]);
+  }
+
   void _updateUnreadCounts(Map<String, int> counts) {
     final channels = state.value;
     if (channels == null) return;
