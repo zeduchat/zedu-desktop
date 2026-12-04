@@ -14,7 +14,14 @@ final channelRepositoryProvider = Provider<ChannelRepository>((ref) {
 
 /// Refreshes the sidebar's counts while the app is running.
 final channelUnreadPollerProvider = Provider<void>((ref) {
+  // Realtime events refresh the counts as messages arrive; while they do,
+  // polling only runs every sixth tick (once a minute) to catch what they
+  // missed. Read on each tick rather than watched: nothing listens to this
+  // provider, so a rebuild would stop the timer instead of restarting it.
+  var tick = 0;
   final timer = Timer.periodic(const Duration(seconds: 10), (_) {
+    tick++;
+    if (ref.read(realtimeConnectedProvider) && tick % 6 != 0) return;
     if (ref.exists(channelProvider)) {
       unawaited(ref.read(channelProvider.notifier).refreshUnreadCounts());
     }
