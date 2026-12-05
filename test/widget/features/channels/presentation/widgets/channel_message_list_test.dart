@@ -144,6 +144,87 @@ void main() {
     );
   });
 
+  testWidgets('a message with replies shows the Slack replies row', (
+    tester,
+  ) async {
+    stubPage(
+      1,
+      _page([
+        ChannelMessage(
+          id: 't-1',
+          threadId: 't-1',
+          senderName: 'mark',
+          text: 'Please migrate',
+          replyCount: 4,
+          lastReplyAt: DateTime.now().subtract(const Duration(hours: 3)),
+          repliers: const [
+            ChannelReplier(name: 'Kenny', userId: 'u-2'),
+            ChannelReplier(name: 'mark', userId: 'u-1'),
+          ],
+        ),
+        const ChannelMessage(
+          id: 't-2',
+          threadId: 't-2',
+          senderName: 'Ada',
+          text: 'No replies',
+        ),
+      ]),
+    );
+    await pumpList(tester);
+
+    expect(find.byKey(const Key('thread_replies_row')), findsOneWidget);
+    expect(find.text('4 replies'), findsOneWidget);
+    final row = find.byKey(const Key('thread_replies_row'));
+    expect(
+      find.descendant(of: row, matching: find.byType(AppAvatar)),
+      findsNWidgets(2),
+    );
+    final label = tester.widget<Text>(find.text('4 replies'));
+    expect(label.style?.color, AppPalette.light.mention);
+
+    final gesture = await hoverOver(tester, find.text('4 replies'));
+    expect(find.text('Last reply 3 hours ago'), findsOneWidget);
+    await gesture.removePointer();
+  });
+
+  testWidgets('the replies row and Reply in thread open the thread', (
+    tester,
+  ) async {
+    stubPage(
+      1,
+      _page(const [
+        ChannelMessage(
+          id: 't-1',
+          threadId: 't-1',
+          senderName: 'mark',
+          text: 'Please migrate',
+          replyCount: 1,
+        ),
+        ChannelMessage(
+          id: 't-2',
+          threadId: 't-2',
+          senderName: 'Ada',
+          text: 'Other',
+        ),
+      ]),
+    );
+    await pumpList(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(ChannelMessageList)),
+    );
+
+    await tester.tap(find.text('1 reply'));
+    await tester.pump();
+    expect(container.read(openThreadProvider)?.threadId, 't-1');
+    expect(container.read(openThreadProvider)?.channelId, 'ch-1');
+
+    final gesture = await hoverOver(tester, find.text('Other'));
+    await tester.tap(find.byTooltip('Reply in thread'));
+    await tester.pump();
+    expect(container.read(openThreadProvider)?.threadId, 't-2');
+    await gesture.removePointer();
+  });
+
   testWidgets('opens a URL in a message when it is tapped', (tester) async {
     final opened = <Uri>[];
     final original = messageLinkLauncher;
@@ -684,6 +765,46 @@ void main() {
       expect(top('Yesterday'), lessThan(top('Today')));
     });
 
+    testWidgets('pins the day being read while its divider is scrolled away', (
+      tester,
+    ) async {
+      // Newest first; ten minutes apart so none group.
+      final messages = [
+        for (var i = 0; i < 30; i++)
+          ChannelMessage(
+            senderName: 'Ada',
+            text: 'today $i',
+            createdAt: today.add(Duration(minutes: 10 * (30 - i))),
+          ),
+        for (var i = 0; i < 30; i++)
+          ChannelMessage(
+            senderName: 'Ada',
+            text: 'yesterday $i',
+            createdAt: yesterday.add(Duration(minutes: 10 * (30 - i))),
+          ),
+      ];
+      await pumpList(tester, Success(messages));
+      await tester.pump();
+
+      final pinned = find.byKey(const Key('pinned_day_label'));
+      // At the newest end, Today's divider is far above: Today is pinned.
+      expect(
+        find.descendant(of: pinned, matching: find.text('Today')),
+        findsOneWidget,
+      );
+      // A pill around its label, not a bar across the list.
+      expect(tester.getSize(pinned).width, lessThan(120));
+      expect(tester.getSize(pinned).height, 30);
+
+      // Scrolled back to the oldest message, its own divider is in view.
+      // Twice: the list's extent estimate grows as older items are built.
+      for (var i = 0; i < 2; i++) {
+        await tester.drag(find.byType(ListView), const Offset(0, 20000));
+        await tester.pumpAndSettle();
+      }
+      expect(pinned, findsNothing);
+    });
+
     testWidgets('no divider for messages without a time', (tester) async {
       await pumpList(
         tester,
@@ -713,11 +834,11 @@ void main() {
     test('the date from a week ago, with the year only when not this year', () {
       expect(
         channelDayLabel(DateTime(2026, 10, 28), now: now),
-        'Wednesday, Oct 28',
+        'Wednesday, October 28',
       );
       expect(
         channelDayLabel(DateTime(2025, 12, 31), now: now),
-        'Wednesday, Dec 31, 2025',
+        'Wednesday, December 31, 2025',
       );
     });
   });
@@ -770,6 +891,7 @@ void main() {
         ]),
       );
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       expect(find.text('Forward message'), findsOneWidget);
@@ -792,6 +914,7 @@ void main() {
         ]),
       );
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       expect(find.text('Forward message'), findsOneWidget);
@@ -800,6 +923,10 @@ void main() {
     testWidgets('only your own messages get the actions menu', (tester) async {
       await pumpList(tester, const Success([mine, theirs]));
 
+      // The menu sits in the hover toolbar, so it shows on hover only.
+      final mouse = await hoverOver(tester, find.text('not yours'));
+      expect(actions, findsNothing);
+      await hoverOver(tester, find.text('my typo'), mouse);
       expect(actions, findsOneWidget);
       expect(
         find.descendant(
@@ -818,6 +945,7 @@ void main() {
     ) async {
       await pumpList(tester, const Success([mine]));
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit message'));
@@ -842,6 +970,7 @@ void main() {
     testWidgets('Delete asks first, then deletes and reloads', (tester) async {
       await pumpList(tester, const Success([mine]));
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete message'));
@@ -861,6 +990,7 @@ void main() {
     testWidgets('cancelling the delete changes nothing', (tester) async {
       await pumpList(tester, const Success([mine]));
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Delete message'));
@@ -886,6 +1016,7 @@ void main() {
       ).thenAnswer((_) async => const Failure(ApiFailure(message: 'offline')));
       await pumpList(tester, const Success([mine]));
 
+      await hoverOver(tester, find.byType(ChannelMessageTile).first);
       await tester.tap(actions);
       await tester.pumpAndSettle();
       await tester.tap(find.text('Edit message'));
@@ -904,6 +1035,33 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
       await tester.pumpAndSettle();
     });
+  });
+
+  testWidgets('a follow-up from the same sender shows no second header', (
+    tester,
+  ) async {
+    final at = DateTime(2026, 12, 5, 10);
+    await pumpList(
+      tester,
+      Success([
+        ChannelMessage(
+          senderName: 'Ada',
+          text: 'first line',
+          userId: 'u-2',
+          createdAt: at,
+        ),
+        ChannelMessage(
+          senderName: 'Ada',
+          text: 'second line',
+          userId: 'u-2',
+          createdAt: at.add(const Duration(minutes: 1)),
+        ),
+      ]),
+    );
+
+    expect(find.text('first line'), findsOneWidget);
+    expect(find.text('second line'), findsOneWidget);
+    expect(find.byType(AppAvatar), findsOneWidget);
   });
 
   const reactedMessage = ChannelMessage(
@@ -1104,4 +1262,22 @@ void main() {
       AppPalette.light.mentionHighlightBg,
     );
   });
+}
+
+/// Moves a mouse over [target], as message actions show only on hover.
+/// Pass the [mouse] from an earlier call to move the same pointer again.
+Future<TestGesture> hoverOver(
+  WidgetTester tester,
+  Finder target, [
+  TestGesture? mouse,
+]) async {
+  var gesture = mouse;
+  if (gesture == null) {
+    gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: Offset.zero);
+    addTearDown(gesture.removePointer);
+  }
+  await gesture.moveTo(tester.getCenter(target));
+  await tester.pumpAndSettle();
+  return gesture;
 }
