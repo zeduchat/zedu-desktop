@@ -14,3 +14,4 @@ export 'inbox/inbox.dart';
 export 'threads/threads.dart';
 export 'later/later.dart';
 export 'office/office.dart';
+export 'notification_center/notification_center.dart';

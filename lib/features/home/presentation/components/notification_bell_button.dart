@@ -13,10 +13,19 @@ class NotificationBellButton extends ConsumerStatefulWidget {
   const NotificationBellButton({
     super.key,
     this.hasUnread = false,
+    this.selected = false,
+    this.onViewAll,
     this.hoverDelay = const Duration(milliseconds: 180),
   });
 
   final bool hasUnread;
+
+  /// Highlights the bell while its page is open.
+  final bool selected;
+
+  /// Opens the full notifications page, for a click on the bell and the
+  /// preview's View all. Without it they open [NotificationsDialog].
+  final VoidCallback? onViewAll;
   final Duration hoverDelay;
 
   @override
@@ -95,6 +104,11 @@ class _NotificationBellButtonState
 
   void _openPanel() {
     _hide();
+    final onViewAll = widget.onViewAll;
+    if (onViewAll != null) {
+      onViewAll();
+      return;
+    }
     showDialog<void>(
       context: context,
       barrierColor: Colors.black.withValues(alpha: 0.3),
@@ -158,7 +172,7 @@ class _NotificationBellButtonState
                       width: AppSizes.hit36,
                       height: AppSizes.hit36,
                       decoration: BoxDecoration(
-                        color: isOpen
+                        color: isOpen || widget.selected
                             ? colors.onPrimary.withValues(alpha: 0.2)
                             : Colors.transparent,
                         borderRadius: BorderRadius.circular(AppRadii.r8),
